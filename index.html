@@ -1,0 +1,2527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lightwake</title>
+<meta name="description" content="Neon rider duel: box in three rivals with your wall of light">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 16px 20px auto 20px; display: flex; justify-content: space-between; font-size: 20px; pointer-events: none; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
+  .screen.show { display: grid; }
+  .screen > div { padding: 28px 44px; border-radius: 14px; background: color-mix(in srgb, var(--background) 88%, transparent); border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 16px; font-size: 64px; letter-spacing: 4px; color: var(--accent); }
+  .screen p { margin: 8px 0; font-size: 18px; }
+  .key { color: var(--accent); }
+  .dim { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 20px 6px; font-size: 18px; text-align: left; }
+  #help table { font-size: clamp(11px, 2.1vmin, 18px); border-spacing: 1em 0.3em; }
+
+  /* Lightwake */
+  #title { background: transparent; }
+  #title > div { background: color-mix(in srgb, var(--background) 72%, transparent); }
+  .screen h1 { letter-spacing: 10px; font-size: clamp(30px, 8vmin, 64px); }
+  .screen p { font-size: clamp(12px, 2.2vmin, 18px); }
+  .screen > div { max-width: 86vw; box-sizing: border-box; padding: clamp(14px, 3vmin, 28px) clamp(18px, 4.5vmin, 44px); }
+  #title h1 { font-size: clamp(48px, 9vw, 96px); margin-bottom: 8px; }
+  :root[data-mode="dark"] .screen h1 { text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 48px color-mix(in srgb, var(--accent) 45%, transparent); }
+  :root[data-mode="light"] .screen h1 { -webkit-text-stroke: 1.5px var(--foreground); }
+  .tagline { letter-spacing: 3px; text-transform: uppercase; font-size: 14px !important; }
+  #over-detail { white-space: pre-line; line-height: 1.6; }
+  #hud { align-items: flex-start; z-index: 2; }
+  #hud .right { text-align: right; line-height: 1.5; }
+  #score { font-size: 1.3em; color: var(--accent); }
+  :root[data-mode="dark"] #score { text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent); }
+  #hud { font-size: clamp(12px, 2.4vmin, 20px); inset: clamp(8px, 2vmin, 16px) clamp(10px, 2.4vmin, 20px) auto clamp(10px, 2.4vmin, 20px); }
+  #game-hud { visibility: hidden; font-size: clamp(10px, 1.9vmin, 15px); letter-spacing: 1px; }
+  #game-hud.show, #hud-extra.show { visibility: visible; }
+  #round { font-size: clamp(12px, 2.4vmin, 20px); margin-bottom: 0.4em; color: var(--accent); white-space: nowrap; }
+  #round small { color: color-mix(in srgb, var(--foreground) 55%, var(--background)); font-size: 13px; margin-left: 6px; }
+  .rider { display: flex; align-items: center; gap: 0.6em; height: 1.5em; transition: opacity .25s; }
+  .rider.out { opacity: .35; }
+  .rider .rname { width: 5.2em; color: var(--c); font-weight: 700; }
+  .rider b { display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.3em; border: 2px solid var(--c); transform: rotate(45deg); box-sizing: border-box; }
+  .rider b.on { background: var(--c); }
+  :root[data-mode="dark"] .rider b.on { box-shadow: 0 0 8px var(--c); }
+  #hud-extra { visibility: hidden; pointer-events: none; }
+  #boost { position: fixed; left: clamp(10px, 2.4vmin, 20px); bottom: clamp(10px, 2.4vmin, 20px); width: clamp(120px, 24vw, 300px); font-size: clamp(10px, 1.8vmin, 14px); letter-spacing: 2px; }
+  #boost .bar { height: 12px; margin-top: 6px; border: 2px solid var(--you); border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--background) 70%, transparent); }
+  #boost-fill { height: 100%; width: 35%; background: var(--you); transition: width .08s linear; }
+  :root[data-mode="dark"] #boost-fill { box-shadow: 0 0 14px var(--you); }
+  #boost.grinding #boost-tag, #boost.boosting #boost-tag { color: var(--you); }
+  #boost.grinding .bar { animation: grind .12s infinite alternate; }
+  #boost.low #boost-tag { color: color-mix(in srgb, var(--foreground) 45%, var(--background)); }
+  @keyframes grind { from { transform: translateY(0); } to { transform: translateY(-1px); } }
+  #boost .hint { float: right; color: color-mix(in srgb, var(--foreground) 50%, var(--background)); }
+  #map-wrap { position: fixed; right: clamp(10px, 2.4vmin, 20px); bottom: clamp(10px, 2.4vmin, 20px); text-align: right; font-size: clamp(9px, 1.6vmin, 12px); letter-spacing: 2px; }
+  #minimap { display: block; width: clamp(72px, 19vmin, 190px); height: clamp(72px, 19vmin, 190px); margin-top: 6px; image-rendering: pixelated; border: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 4px; }
+  #overdrive { position: fixed; top: clamp(30px, 8vmin, 64px); left: 0; right: 0; text-align: center; font-size: 14px; letter-spacing: 6px; color: var(--red); opacity: 0; transition: opacity .3s; }
+  #overdrive.show { opacity: 1; }
+  #banner { position: fixed; top: 24%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transform: scale(.96); transition: opacity .18s, transform .18s; }
+  #banner.show { opacity: 1; transform: scale(1); }
+  #banner-big { font-size: clamp(28px, min(8vw, 11vh), 88px); letter-spacing: 12px; font-weight: 700; color: var(--c); }
+  :root[data-mode="dark"] #banner-big { text-shadow: 0 0 22px var(--c), 0 0 60px color-mix(in srgb, var(--c) 50%, transparent); }
+  :root[data-mode="light"] #banner-big { -webkit-text-stroke: 2px var(--foreground); }
+  #banner-small { margin-top: 10px; font-size: clamp(11px, 2vmin, 16px); letter-spacing: 3px; white-space: pre; }
+  #toast { position: fixed; bottom: 22%; left: 0; right: 0; text-align: center; font-size: clamp(11px, 2.2vmin, 18px); letter-spacing: 5px; color: var(--you); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  :root[data-mode="dark"] #toast { text-shadow: 0 0 12px var(--you); }
+  #toast.show { opacity: 1; }
+  .label { position: fixed; left: 0; top: 0; font-size: 13px; letter-spacing: 3px; font-weight: 700; color: var(--c); padding: 2px 8px; border: 1.5px solid var(--c); border-radius: 4px; background: color-mix(in srgb, var(--background) 75%, transparent); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .label.show { opacity: 1; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 50%, color-mix(in srgb, var(--vig, var(--background)) var(--vig-a, 50%), transparent) 100%); }
+  .warn { position: fixed; top: 50%; transform: translateY(-50%); font-size: clamp(26px, 7vmin, 64px); font-weight: 700; letter-spacing: -0.1em; color: var(--c, var(--red)); opacity: 0; pointer-events: none; transition: opacity .08s; }
+  #warn-l { left: clamp(6px, 2vmin, 18px); }
+  #warn-r { right: clamp(6px, 2vmin, 18px); }
+  :root[data-mode="dark"] .warn { text-shadow: 0 0 14px var(--c, var(--red)); }
+  :root[data-mode="light"] .warn { -webkit-text-stroke: 1.5px var(--foreground); }
+  .warn.hot { animation: warnpulse .16s infinite alternate; }
+  @keyframes warnpulse { from { transform: translateY(-50%) scale(1); } to { transform: translateY(-50%) scale(1.18); } }
+  .level-line .level-name { color: var(--accent); font-weight: 700; letter-spacing: 3px; display: inline-block; min-width: 7.5em; }
+  .level-line .off { opacity: .25; }
+  .rule { width: 60%; margin: 14px auto; border: 0; border-top: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); }
+</style>
+<!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
+     three.min.js beside the games, since a page opened from a file can load a
+     script next to it but not a module. -->
+<script src="../three.min.js"></script>
+</head>
+<body>
+<div id="vignette"></div>
+<div id="hud">
+  <div id="game-hud">
+    <div id="round">ROUND 1</div>
+    <div class="rider" id="rider-0"><span class="rname"></span><span><b></b><b></b><b></b><b></b><b></b></span></div>
+    <div class="rider" id="rider-1"><span class="rname"></span><span><b></b><b></b><b></b><b></b><b></b></span></div>
+    <div class="rider" id="rider-2"><span class="rname"></span><span><b></b><b></b><b></b><b></b><b></b></span></div>
+    <div class="rider" id="rider-3"><span class="rname"></span><span><b></b><b></b><b></b><b></b><b></b></span></div>
+  </div>
+  <div class="right"><div><span class="dim">STREAK</span> <span id="score">0</span></div><div class="dim">BEST <span id="best">—</span></div></div>
+</div>
+<div id="hud-extra">
+  <div id="boost"><span id="boost-tag">BOOST</span><span class="hint">SPACE</span><div class="bar"><div id="boost-fill"></div></div></div>
+  <div id="map-wrap"><span class="dim">C · </span><span id="cam-mode">CHASE</span><canvas id="minimap"></canvas></div>
+  <div id="overdrive">OVERDRIVE</div>
+</div>
+<div id="banner"><div id="banner-big"></div><div id="banner-small"></div></div>
+<div id="toast"></div>
+<div class="warn" id="warn-l">&lsaquo;&lsaquo;</div><div class="warn" id="warn-r">&rsaquo;&rsaquo;</div>
+<div class="label" id="label-0"></div><div class="label" id="label-1"></div><div class="label" id="label-2"></div><div class="label" id="label-3"></div>
+
+<div id="title" class="screen show"><div>
+  <h1>LIGHTWAKE</h1>
+  <p class="tagline dim">four riders · one arena · first to five</p>
+  <hr class="rule">
+  <p>Your rider leaves a wall of light. Make your rivals hit it, never hit theirs.</p>
+  <p>Ride close beside any wall to grind sparks into your boost.</p>
+  <p><span class="key">←</span> <span class="key">→</span> turn · <span class="key">Space</span> boost · <span class="key">C</span> camera</p>
+  <p class="level-line"><span class="key level-prev">←</span> <span class="level-name">STANDARD</span> <span class="key level-next">→</span></p>
+  <p><span class="key">Space</span> to start</p>
+  <p class="dim">? for all controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">GAME OVER</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p class="level-line"><span class="key level-prev">←</span> <span class="level-name">STANDARD</span> <span class="key level-next">→</span></p>
+  <p>Press <span class="key">Space</span> to play again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>CONTROLS</h1>
+  <table>
+    <tr><td class="key">← → / A D</td><td>Turn left or right (chase camera)</td></tr>
+    <tr><td class="key">Arrows / W A S D</td><td>Ride north, east, south or west (overview camera)</td></tr>
+    <tr><td class="key">Space (hold)</td><td>Boost while the meter lasts · start, play again</td></tr>
+    <tr><td class="key">Ride beside a wall</td><td>Grind: sparks fill the boost meter</td></tr>
+    <tr><td class="key">← → (title, end)</td><td>Difficulty: CHILL, STANDARD or FIERCE</td></tr>
+    <tr><td class="key">Turn at a wall</td><td>Nose to a wall you brace for a moment: turn to escape</td></tr>
+    <tr><td class="key">C</td><td>Chase camera or overview</td></tr>
+    <tr><td class="key">Space (crashed)</td><td>Fast-forward the rest of the round · skip to the next round</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Last rider moving takes the round · first to five takes the match</p>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'lightwake';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();   // the score is the match-win streak
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.Fog(PALETTE.background, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+scene.add(new THREE.HemisphereLight('#ffffff', PALETTE.background, _light ? 0.7 : 0.9));
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.2 : 1.5);
+sun.position.set(6, 15, 8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 50 });
+scene.add(sun);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'], camera: ['KeyC'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// <SIM> ----------------------------------------------------------------------------------------
+// The rules, pure: no THREE, no DOM, no clock. Everything that decides who lives is in here, so
+// tests/sim.test.mjs can run this block in Node and play thousands of rounds bot against bot.
+// The arena is a grid of cells. A rider moves from cell centre to cell centre; it claims a cell
+// the moment it enters it, and crashes when the cell ahead is a wall or already claimed. Turns
+// happen only at a cell centre, so every wall is a straight line and every collision is exact.
+// A turn pressed in the first part of a cell takes at the centre just passed, so a turn never waits
+// more than about half a cell. The player also gets a last-moment dodge: riding into a wall, the
+// rider braces against it for a moment instead of crashing, and a turn into open space saves it.
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];          // 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x)
+const REL_LEFT = 4, REL_RIGHT = 5;                       // turn codes beside the four absolute headings
+const RULES = {
+  size: 72,              // cells per side
+  speed: 13,             // cells per second
+  boostMult: 1.6,        // speed while boosting
+  boostDrain: 0.45,      // meter per second while boosting (a full meter is 2.2 s)
+  boostMin: 0.12,        // meter needed to start a boost (so an empty meter can't flicker on and off)
+  boostStart: 0.35,      // meter at the start of each round
+  grindNear: 0.34,       // meter per second riding in the lane right beside a wall
+  grindFar: 0.12,        // ... and one lane further out
+  perimeterGrind: 0.5,   // the arena's own wall fills at half that rate
+  turnGrace: 0.42,       // a turn pressed this far past a centre still takes at that centre
+  dodgeTime: 0.18,       // seconds the player can brace against a wall ahead before it counts as a crash
+  braceHold: 0.92,       // ... held this far into the cell, nose to the wall
+  telegraph: 0.4,        // seconds a rival shows that it is about to cut across the player's lane
+  fadeTime: 1,           // seconds a crashed rider's wall takes to dissolve and free its cells
+  overdriveAt: 40,       // seconds into a round when every rider starts to speed up ...
+  overdriveRate: 0.01,   // ... by this fraction per second ...
+  overdriveMax: 0.4,     // ... up to this much
+  timeLimit: 150,        // a round still running then is a draw
+  queueSize: 2,          // turns that can wait for the next centre: two make a U-turn, a third is a slip
+  queueTTL: 0.3,         // seconds a waiting turn stays good; an older one is dropped, never replayed late
+  warmup: 5,             // seconds at the start of a round when rivals ride for space, not for you
+  maxStep: 0.95,         // never more than this many cells per step, so no cell is ever skipped
+  winScore: 5,
+};
+// The personalities. Each scores the three moves it has (ahead, left, right) by the space it keeps,
+// the share of the arena it reaches first (Voronoi), a clear run, and its own taste; then, now and
+// then, takes its second-best safe move, which is what makes it beatable.
+const AUTO = { name: 'AUTO', space: 0.8, voronoi: 0.8, run: 2, target: 0, targetNear: 0, lead: 0, danger: 900, distance: 0, error: 0.03, noise: 5, boost: 'safe', prey: -1 };
+const PERSONAS = [
+  null,                                                   // the player
+  { name: 'CUTTER', space: 0.5, voronoi: 1.0, run: 1, target: 6, targetNear: 30, lead: 6, danger: 400, distance: 0, error: 0.05, noise: 6, boost: 'cut', prey: -1 },
+  { name: 'WARDEN', space: 1.0, voronoi: 0.6, run: 4, target: 0, targetNear: 0, lead: 0, danger: 2000, distance: 3, error: 0.03, noise: 4, boost: 'safe', prey: -1 },
+  { name: 'HUNTER', space: 0.6, voronoi: 0.8, run: 1, target: 8, targetNear: 24, lead: 3, danger: 600, distance: 0, error: 0.04, noise: 5, boost: 'chase', prey: 0 },
+];
+// A pinwheel, so nobody starts head-on: the player low and heading north, the rest turned a quarter each.
+const SPAWNS = [[0.3, 0.86, 0], [0.14, 0.3, 1], [0.7, 0.14, 2], [0.86, 0.7, 3]];
+const SPACE_CAP = 1200;
+
+function makeRider(id, maxCorners) {
+  return {
+    id, x: 0, y: 0, dir: 0, f: 0, alive: true, auto: id > 0, ai: PERSONAS[id] ?? AUTO,
+    boost: 0, boosting: false, wantBoost: false, speed: 0, grind: 0, grindSide: 0,
+    queue: new Int8Array(RULES.queueSize), qt: new Float64Array(RULES.queueSize), qn: 0, turnedHere: false, straight: 0,
+    bracing: false, braceT: 0, dodgeMax: 0, blocked: false, warnAt: -1, warnSeen: -1,
+    cx: new Int16Array(maxCorners), cy: new Int16Array(maxCorners), nc: 0,
+    fade: 0, gone: false, cause: '', killer: -1, diedAt: 0,
+    time: 0, cellsRidden: 0, cuts: 0, boostTime: 0, grindTime: 0,
+  };
+}
+
+function makeArena(rng) {
+  const N = RULES.size, area = N * N;
+  const a = {
+    N, area, rng, cells: new Uint8Array(area), riders: [], time: 0, overdrive: 1, events: [], ver: 0,
+    skill: 1,                 // 0 a gentle field of rivals … 1 the sharpest; the game sets it per round
+    dodge: RULES.dodgeTime,   // the player's brace time; 0 turns the dodge off
+    stamp: new Uint32Array(area), gen: 0, bfs: new Int32Array(area), dist: new Int16Array(area), owner: new Int8Array(area),
+    heads: new Uint8Array(area), contact: false, cand: new Int8Array(3), space: new Float64Array(3), touch: new Uint8Array(3),
+  };
+  for (let i = 0; i < 4; i++) a.riders.push(makeRider(i, area + 2));
+  return a;
+}
+
+function arenaReset(a) {
+  a.cells.fill(0);
+  a.time = 0;
+  a.overdrive = 1;
+  a.events.length = 0;
+  a.ver++;
+  for (const r of a.riders) {
+    const [sx, sy, d] = SPAWNS[r.id];
+    r.x = Math.round(sx * (a.N - 1)); r.y = Math.round(sy * (a.N - 1)); r.dir = d; r.f = 0;
+    r.alive = true; r.boost = RULES.boostStart; r.boosting = false; r.wantBoost = false; r.speed = RULES.speed;
+    r.grind = 0; r.grindSide = 0; r.qn = 0; r.turnedHere = false; r.straight = 0; r.nc = 0;
+    r.bracing = false; r.braceT = 0; r.dodgeMax = r.id === 0 ? a.dodge : 0; r.blocked = false; r.warnAt = -1; r.warnSeen = -1;
+    r.fade = 0; r.gone = false; r.cause = ''; r.killer = -1; r.diedAt = 0;
+    r.time = 0; r.cellsRidden = 0; r.cuts = 0; r.boostTime = 0; r.grindTime = 0;
+    addCorner(r);
+    a.cells[r.y * a.N + r.x] = r.id + 1;
+  }
+}
+
+const inside = (a, x, y) => x >= 0 && y >= 0 && x < a.N && y < a.N;
+const isFree = (a, x, y) => inside(a, x, y) && a.cells[y * a.N + x] === 0;
+
+function addCorner(r) {
+  if (r.nc > 0 && r.cx[r.nc - 1] === r.x && r.cy[r.nc - 1] === r.y) return;   // a turn on the spawn cell
+  if (r.nc < r.cx.length) { r.cx[r.nc] = r.x; r.cy[r.nc] = r.y; r.nc++; }
+}
+
+function queueTurn(r, code, t) {
+  if (!r.alive || r.qn >= r.queue.length) return false;
+  r.queue[r.qn] = code;
+  r.qt[r.qn] = t;
+  r.qn++;
+  return true;
+}
+
+// Takes waiting turns until one changes the heading. A turn into the heading the rider already has,
+// or straight back the way it came, is dropped: no rider can ever reverse into its own wall.
+function applyTurn(a, r) {
+  while (r.qn > 0) {
+    const code = r.queue[0], stamped = r.qt[0];
+    for (let i = 1; i < r.qn; i++) { r.queue[i - 1] = r.queue[i]; r.qt[i - 1] = r.qt[i]; }
+    r.qn--;
+    if (a.time - stamped > RULES.queueTTL) continue;
+    const d = code === REL_LEFT ? (r.dir + 3) % 4 : code === REL_RIGHT ? (r.dir + 1) % 4 : code;
+    if (d === r.dir || d === (r.dir + 2) % 4) continue;
+    const old = r.dir;
+    // A last-moment swerve away from a wall right ahead, after a run, is a close call.
+    const dodge = r.id === 0 && r.straight >= 3 && !isFree(a, r.x + DX[old], r.y + DY[old]);
+    r.dir = d;
+    r.turnedHere = true;
+    r.straight = 0;
+    addCorner(r);
+    a.events.push({ type: 'turn', id: r.id, x: r.x, y: r.y });
+    if (dodge) a.events.push({ type: 'near', id: r.id, kind: 'dodge', other: -1 });
+    return true;
+  }
+  return false;
+}
+
+// The last-moment dodge: with a wall right ahead, a waiting turn takes at the centre just passed, however
+// late it was pressed, and even straight after another turn there. A turn that leads into another wall
+// would not save anyone, so it is skipped and a better second press still counts.
+function rescueTurn(a, r) {
+  while (r.qn > 0) {
+    const code = r.queue[0], stamped = r.qt[0];
+    for (let i = 1; i < r.qn; i++) { r.queue[i - 1] = r.queue[i]; r.qt[i - 1] = r.qt[i]; }
+    r.qn--;
+    if (a.time - stamped > RULES.queueTTL) continue;
+    const d = code === REL_LEFT ? (r.dir + 3) % 4 : code === REL_RIGHT ? (r.dir + 1) % 4 : code;
+    if (d === r.dir || d === (r.dir + 2) % 4) continue;
+    if (!isFree(a, r.x + DX[d], r.y + DY[d])) continue;
+    r.dir = d;
+    r.f = 0;
+    r.turnedHere = true;
+    r.straight = 0;
+    r.bracing = false;
+    r.braceT = 0;
+    addCorner(r);
+    a.events.push({ type: 'turn', id: r.id, x: r.x, y: r.y });
+    if (r.id === 0) a.events.push({ type: 'near', id: r.id, kind: 'dodge', other: -1 });
+    return true;
+  }
+  return false;
+}
+
+// Riding in the lane beside a wall (or one further out) fills the boost meter.
+function grindAt(a, r) {
+  const side = (r.dir + 1) % 4, px = DX[side], py = DY[side];
+  let g = 0, gs = 0;
+  for (let s = -1; s <= 1; s += 2) {
+    for (let k = 1; k <= 2; k++) {
+      const x = r.x + px * s * k, y = r.y + py * s * k;
+      const wall = !inside(a, x, y);
+      if (!wall && a.cells[y * a.N + x] === 0) continue;
+      const w = (k === 1 ? RULES.grindNear : RULES.grindFar) * (wall ? RULES.perimeterGrind : 1);
+      if (w > g) { g = w; gs = s; }
+      break;
+    }
+  }
+  r.grind = g;
+  r.grindSide = gs;
+}
+
+function die(a, r, cause, killer) {
+  r.alive = false;
+  r.boosting = false;
+  r.wantBoost = false;
+  r.f = 1;
+  r.fade = RULES.fadeTime;
+  r.cause = cause;
+  r.killer = killer;
+  r.diedAt = a.time;
+  r.qn = 0;
+  r.bracing = false;
+  if (killer >= 0 && killer !== r.id) a.riders[killer].cuts++;
+  a.events.push({ type: 'crash', id: r.id, cause, killer, x: r.x + DX[r.dir], y: r.y + DY[r.dir] });
+  const me = a.riders[0];
+  if (r.id !== 0 && me.alive && Math.abs(me.x - r.x) + Math.abs(me.y - r.y) <= 3) a.events.push({ type: 'near', id: 0, kind: 'crash', other: r.id });
+}
+
+function clearTrail(a, r) {
+  const v = r.id + 1, cells = a.cells;
+  for (let i = 0; i < cells.length; i++) if (cells[i] === v) cells[i] = 0;
+  r.gone = true;
+  r.fade = 0;
+  a.ver++;
+  a.events.push({ type: 'gone', id: r.id });
+}
+
+// Only the dissolve timers, for the pause between rounds.
+function arenaFade(a, dt) {
+  for (const r of a.riders) if (!r.alive && !r.gone) { r.fade -= dt; if (r.fade <= 0) clearTrail(a, r); }
+}
+
+function arenaStep(a, dt) {
+  a.time += dt;
+  a.overdrive = 1 + Math.min(RULES.overdriveMax, Math.max(0, (a.time - RULES.overdriveAt) * RULES.overdriveRate));
+  const riders = a.riders, N = a.N;
+  for (const r of riders) {
+    if (!r.alive) {
+      if (!r.gone) { r.fade -= dt; if (r.fade <= 0) clearTrail(a, r); }
+      continue;
+    }
+    r.time += dt;
+    if (r.qn > 0) {
+      if (!r.turnedHere && r.f < RULES.turnGrace) applyTurn(a, r);
+      else if (r.dodgeMax > 0 && !isFree(a, r.x + DX[r.dir], r.y + DY[r.dir])) rescueTurn(a, r);
+    }
+    if (r.bracing) r.braceT += dt;
+    if (r.wantBoost && !r.boosting && r.boost >= RULES.boostMin) { r.boosting = true; a.events.push({ type: 'boost', id: r.id }); }
+    if (r.boosting && (!r.wantBoost || r.boost <= 0)) r.boosting = false;
+    if (r.boosting) { r.boost = Math.max(0, r.boost - RULES.boostDrain * dt); r.boostTime += dt; if (r.boost <= 0) r.boosting = false; }
+    grindAt(a, r);
+    if (r.grind > 0) { r.boost = Math.min(1, r.boost + r.grind * dt); r.grindTime += dt; }
+    r.speed = RULES.speed * a.overdrive * (r.boosting ? RULES.boostMult : 1);
+    r.f += Math.min(r.speed * dt, RULES.maxStep);
+  }
+
+  // Everyone who reaches the next centre this step moves at once, judged against the arena as it was:
+  // a claimed cell or a wall ahead is a crash, and two riders entering one cell together both crash.
+  for (const r of riders) {
+    r.moving = r.alive && r.f >= 1;
+    r.crashing = false;
+    r.blocked = false;
+    if (!r.moving) continue;
+    r.tx = r.x + DX[r.dir]; r.ty = r.y + DY[r.dir];
+    if (!inside(a, r.tx, r.ty)) { r.crashing = true; r.blocked = true; r.ccause = 'wall'; r.ckiller = -1; continue; }
+    const v = a.cells[r.ty * N + r.tx];
+    if (v !== 0) {
+      const o = riders[v - 1];
+      r.crashing = true; r.ckiller = v - 1;
+      r.ccause = o === r ? 'self' : o.alive && o.x === r.tx && o.y === r.ty ? 'headon' : 'trail';
+      r.blocked = !(r.ccause === 'headon' && o.dir === (r.dir + 2) % 4);   // nose to nose is never dodged
+    }
+  }
+  for (let i = 0; i < riders.length; i++) {
+    const p = riders[i];
+    if (!p.moving) continue;
+    for (let j = i + 1; j < riders.length; j++) {
+      const q = riders[j];
+      if (!q.moving || q.tx !== p.tx || q.ty !== p.ty) continue;
+      if (!p.crashing) { p.crashing = true; p.ccause = 'headon'; p.ckiller = q.id; }
+      if (!q.crashing) { q.crashing = true; q.ccause = 'headon'; q.ckiller = p.id; }
+      p.blocked = q.blocked = false;                     // two riders into one cell: no dodge for either
+    }
+  }
+  for (const r of riders) {
+    if (!r.moving) continue;
+    if (r.crashing) {
+      if (r.blocked && r.dodgeMax > 0 && r.braceT < r.dodgeMax) {
+        if (!r.bracing) { r.bracing = true; a.events.push({ type: 'brace', id: r.id, x: r.tx, y: r.ty }); }
+        r.f = RULES.braceHold;
+        r.moving = false;
+        continue;
+      }
+      die(a, r, r.ccause, r.ckiller); r.moving = false; continue;
+    }
+    r.x = r.tx; r.y = r.ty; r.f -= 1;
+    a.cells[r.y * N + r.x] = r.id + 1;
+    a.ver++;
+    r.bracing = false; r.braceT = 0;
+    r.turnedHere = false;
+    r.straight++;
+    r.cellsRidden++;
+  }
+  // Decisions come after every move, so each rival sees the same arena the player does.
+  for (const r of riders) {
+    if (!r.moving || !r.alive) continue;
+    if (r.auto) think(a, r);
+    applyTurn(a, r);
+  }
+  const me = riders[0];
+  if (me.alive) {
+    for (let i = 1; i < riders.length; i++) {
+      const o = riders[i];
+      if (o.alive && (o.moving || me.moving) && Math.abs(o.x - me.x) + Math.abs(o.y - me.y) <= 1) a.events.push({ type: 'near', id: 0, kind: 'pass', other: o.id });
+    }
+  }
+}
+
+function aliveCount(a) {
+  let n = 0;
+  for (const r of a.riders) if (r.alive) n++;
+  return n;
+}
+
+// ---- The rivals' thinking. Typed arrays and a generation stamp, so nothing is allocated. ----------
+function nextGen(a) {
+  a.gen = (a.gen + 1) >>> 0;
+  if (a.gen === 0) { a.stamp.fill(0); a.gen = 1; }
+  return a.gen;
+}
+
+// Free cells reachable from (sx, sy), up to a cap. Sets a.contact when a rival's head borders them.
+function flood(a, sx, sy, cap) {
+  const N = a.N, cells = a.cells, stamp = a.stamp, q = a.bfs, g = nextGen(a);
+  let head = 0, tail = 0, count = 0;
+  a.contact = false;
+  const start = sy * N + sx;
+  stamp[start] = g; q[tail++] = start;
+  while (head < tail) {
+    const c = q[head++], cx = c % N, cy = (c - cx) / N;
+    count++;
+    if (count >= cap) { a.contact = true; return count; }
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + DX[d], ny = cy + DY[d];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const n = ny * N + nx;
+      if (a.heads[n]) a.contact = true;
+      if (cells[n] !== 0 || stamp[n] === g) continue;
+      stamp[n] = g; q[tail++] = n;
+    }
+  }
+  return count;
+}
+
+// Cells this rider would reach strictly before every rival, if it moved to (sx, sy) now.
+function voronoi(a, r, sx, sy) {
+  const N = a.N, cells = a.cells, stamp = a.stamp, q = a.bfs, dist = a.dist, owner = a.owner, g = nextGen(a);
+  let head = 0, tail = 0, mine = 0;
+  const start = sy * N + sx;
+  stamp[start] = g; dist[start] = 0; owner[start] = 0; q[tail++] = start;
+  for (const o of a.riders) {
+    if (o === r || !o.alive) continue;
+    const c = o.y * N + o.x;
+    stamp[c] = g; dist[c] = 0; owner[c] = 1; q[tail++] = c;
+  }
+  while (head < tail) {
+    const c = q[head++], cx = c % N, cy = (c - cx) / N, cd = dist[c] + 1, co = owner[c];
+    for (let d = 0; d < 4; d++) {
+      const nx = cx + DX[d], ny = cy + DY[d];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const n = ny * N + nx;
+      if (cells[n] !== 0) continue;
+      if (stamp[n] !== g) {
+        stamp[n] = g; dist[n] = cd; owner[n] = co; q[tail++] = n;
+        if (co === 0) mine++;
+      } else if (dist[n] === cd && owner[n] !== co && owner[n] !== 2) {
+        if (owner[n] === 0) mine--;
+        owner[n] = 2;                                  // a tie belongs to nobody
+      }
+    }
+  }
+  return mine;
+}
+
+function freeRun(a, x, y, d, max) {
+  let n = 0;
+  for (let k = 1; k <= max; k++) { if (!isFree(a, x + DX[d] * k, y + DY[d] * k)) break; n++; }
+  return n;
+}
+
+// How far ahead of the player (x, y) sits in the player's own lane, or 0 when it is not in it.
+function laneAhead(a, x, y, max) {
+  const me = a.riders[0], d = me.dir, s = (d + 1) % 4, dx = x - me.x, dy = y - me.y;
+  const fwd = dx * DX[d] + dy * DY[d], lat = dx * DX[s] + dy * DY[s];
+  return lat === 0 && fwd >= 1 && fwd <= max ? fwd : 0;
+}
+
+function think(a, r) {
+  const p = r.ai, N = a.N, riders = a.riders, cand = a.cand, space = a.space, touch = a.touch;
+  // Skill softens every rival: more slips and noise, less hunting, no aggressive boosts at the bottom.
+  const skill = a.skill, error = p.error + (1 - skill) * 0.14, noise = p.noise + (1 - skill) * 14;
+  const vor = p.voronoi * (0.45 + 0.55 * skill), hunt = 0.25 + 0.75 * skill;
+  const boostStyle = skill < 0.3 ? 'safe' : p.boost;
+  // Manners toward the player: never into the player's lane right ahead (gap cells), and a cut across
+  // it further out only after showing it for a moment (the game draws the warning).
+  const me = riders[0], polite = r !== me && me.alive, gap = Math.round(3 - 2 * skill);
+  const tele = RULES.telegraph * (1.4 - 0.6 * skill), warned = r.warnAt >= 0 && a.time - r.warnAt >= tele;
+  let wantsCut = false;
+  const cap = Math.round(SPACE_CAP * (0.2 + 0.8 * skill));   // a gentle rival looks less far ahead, and can box itself in
+  for (const o of riders) if (o !== r && o.alive) a.heads[o.y * N + o.x] = 1;
+  cand[0] = r.dir; cand[1] = (r.dir + 3) % 4; cand[2] = (r.dir + 1) % 4;
+  let maxSpace = 0;
+  for (let k = 0; k < 3; k++) {
+    const x = r.x + DX[cand[k]], y = r.y + DY[cand[k]];
+    if (!isFree(a, x, y)) { space[k] = -1; touch[k] = 0; continue; }
+    space[k] = flood(a, x, y, cap);
+    touch[k] = a.contact ? 1 : 0;
+    if (space[k] > maxSpace) maxSpace = space[k];
+  }
+  for (const o of riders) if (o !== r && o.alive) a.heads[o.y * N + o.x] = 0;
+  if (maxSpace <= 0) { r.wantBoost = false; return; }   // boxed in: nothing left to choose
+
+  // Whom to chase, once the opening seconds are over.
+  let prey = null;
+  if (p.target > 0 && a.time > RULES.warmup) {
+    if (p.prey >= 0 && riders[p.prey].alive && riders[p.prey] !== r) prey = riders[p.prey];
+    else {
+      let bestD = Infinity;
+      for (const o of riders) {
+        if (o === r || !o.alive) continue;
+        const d = Math.abs(o.x - r.x) + Math.abs(o.y - r.y);
+        if (d < bestD) { bestD = d; prey = o; }
+      }
+    }
+  }
+  const tx = prey ? Math.min(N - 1, Math.max(0, prey.x + DX[prey.dir] * p.lead)) : 0;
+  const ty = prey ? Math.min(N - 1, Math.max(0, prey.y + DY[prey.dir] * p.lead)) : 0;
+
+  let best = -Infinity, second = -Infinity, bestK = 0, secondK = -1;
+  for (let k = 0; k < 3; k++) {
+    if (space[k] < 0) continue;
+    const d = cand[k], x = r.x + DX[d], y = r.y + DY[d];
+    let s = Math.min(space[k], 600) * p.space;
+    if (space[k] < maxSpace * 0.5) s -= 1e6;             // never ride into the smaller pocket
+    else if (space[k] < maxSpace) s -= (maxSpace - space[k]) * 4;
+    if (touch[k]) s += voronoi(a, r, x, y) * vor;
+    else {
+      // Walled off from everyone: fill the space it has, hugging walls so none of it is wasted.
+      let hug = 0;
+      for (let e = 0; e < 4; e++) if (!isFree(a, x + DX[e], y + DY[e])) hug++;
+      s += hug * 25 + space[k] * 2;
+    }
+    const run = freeRun(a, x, y, d, 12);
+    s += run * p.run;
+    for (const o of riders) {
+      if (o === r || !o.alive) continue;
+      const md = Math.abs(o.x - x) + Math.abs(o.y - y);
+      if (md === 1) s -= p.danger * (o.x + DX[o.dir] === x && o.y + DY[o.dir] === y ? 1 : 0.5);
+      if (p.distance > 0) s += p.distance * Math.min(20, Math.abs(o.x - x) + Math.abs(o.y - y));
+    }
+    if (prey) {
+      const td = Math.abs(x - tx) + Math.abs(y - ty);
+      s -= td * (td < 20 ? p.targetNear : p.target) * hunt;
+    }
+    if (polite) {
+      const ahead = laneAhead(a, x, y, 7);
+      if (ahead > 0 && ahead <= gap) s -= 5e4;
+      else if (ahead > 0) { wantsCut = true; if (!warned) s -= 2e4; }
+    }
+    if (d === r.dir) s += 3;
+    s += a.rng() * noise;
+    if (s > best) { second = best; secondK = bestK; best = s; bestK = k; }
+    else if (s > second) { second = s; secondK = k; }
+  }
+  let pick = bestK;
+  if (secondK >= 0 && secondK !== bestK && second > -1e5 && a.rng() < error) pick = secondK;
+  if (wantsCut) {
+    if (r.warnAt < 0) { r.warnAt = a.time; a.events.push({ type: 'warn', id: r.id }); }
+    r.warnSeen = a.time;
+  } else if (r.warnAt >= 0 && a.time - r.warnSeen > 0.8) r.warnAt = -1;
+  r.qn = 0;
+  if (cand[pick] !== r.dir) { r.queue[0] = cand[pick]; r.qt[0] = a.time; r.qn = 1; }
+
+  // Boost, by temperament. Fair: the same meter, the same drain and the same grind as the player.
+  const d = cand[pick], run = freeRun(a, r.x + DX[d], r.y + DY[d], d, 24);
+  if (a.time < RULES.warmup) r.wantBoost = false;
+  else if (boostStyle === 'cut') r.wantBoost = !!prey && run > 6 && r.boost > 0.3 && Math.abs(prey.x - r.x) + Math.abs(prey.y - r.y) < 14;
+  else if (boostStyle === 'chase') r.wantBoost = !!prey && run > 8 && r.boost > 0.25 && Math.abs(prey.x - r.x) + Math.abs(prey.y - r.y) < 18;
+  else r.wantBoost = (r.boost > 0.85 && run > 18) || (r.boosting && r.boost > 0.4 && run > 10);
+}
+// </SIM> ---------------------------------------------------------------------------------------
+
+// =============================================================================
+// THE GAME: Lightwake. You and three rival riders each leave a wall of light behind you. Make
+// them hit yours; never hit theirs. Last rider moving takes the round, first to five the match.
+//   build()        meshes, materials, the composer, the audio graph: once
+//   reset()        a fresh match (the very first call, at load, sets up the attract mode instead)
+//   update(dt)     at 120 Hz: input, the countdown, the race (all rules live in the SIM block above)
+//   draw(dt)       every frame: riders, walls, particles, camera, HUD, music, effects
+// =============================================================================
+const DARK = PALETTE.mode === 'dark';
+const TAU = Math.PI * 2;
+const N = RULES.size, HALF = (N - 1) / 2;
+const color = c => new THREE.Color(c);
+const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+const WHITE = new THREE.Color(1, 1, 1), UP = new THREE.Vector3(0, 1, 0);
+const BG = color(PALETTE.background), FG = color(PALETTE.foreground), ACCENT = color(PALETTE.accent);
+const NAMES = ['YOU', 'CUTTER', 'WARDEN', 'HUNTER'];
+const WALL_H = 1.25, HEAD_H = 0.3, TAPER = 2.4;
+const MAX_POINTS = N * N + 4;
+const CAM_KEY = 'camera', LEVEL_KEY = 'level', QUALITY_KEY = 'quality';
+// Difficulty. skill is where the rivals start (0 gentle … 1 sharpest); they ramp up a little as the
+// player wins rounds, plays on and builds a streak. dodge is the player's brace time against a wall;
+// slow adds a moment of slow motion to it.
+const LEVELS = [
+  { id: 'easy', name: 'CHILL', skill: 0, dodge: 0.26, slow: true },
+  { id: 'normal', name: 'STANDARD', skill: 0.3, dodge: 0.18, slow: true },
+  { id: 'hard', name: 'FIERCE', skill: 0.75, dodge: 0.1, slow: false },
+];
+let levelIx = LEVELS.findIndex(l => l.id === saved.get(LEVEL_KEY, 'normal'));
+if (levelIx < 0) levelIx = 1;
+const GUIDE_LEN = 9;                                  // cells of path shown ahead of the player
+
+// Four rider colours from the palette: the player takes the accent, the rivals the three palette
+// colours furthest from it, from each other and from the background. Hue alone can fail on a near
+// monochrome theme, so the player is also the biggest, brightest thing, and the minimap marks it.
+function riderColors() {
+  const pool = ['red', 'yellow', 'green', 'magenta', 'cyan', 'orange', 'blue'].map(key => color(PALETTE[key]));
+  const chosen = [ACCENT.clone()];
+  const gap = (p, q) => Math.hypot(p.r - q.r, p.g - q.g, p.b - q.b);
+  while (chosen.length < 4) {
+    let best = -1, bestScore = -Infinity;
+    pool.forEach((c, i) => {
+      if (!c) return;
+      const score = Math.min(...chosen.map(o => gap(o, c))) + 0.35 * gap(c, BG);
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    chosen.push(pool[best]);
+    pool[best] = null;
+  }
+  return chosen;
+}
+const RIDER = riderColors();
+const HOT = RIDER.map(c => c.clone().lerp(WHITE, DARK ? 0.28 : 0));              // the white-hot core of a glow
+const INK = RIDER.map(c => FG.clone().lerp(c, 0.3));                              // light theme outlines
+const HEX = RIDER.map(c => '#' + c.getHexString());
+const SPARK = RIDER.map((c, i) => DARK ? c.clone().lerp(color(PALETTE.yellow), 0.5).lerp(WHITE, 0.4) : INK[i].clone().lerp(color(PALETTE.orange), 0.5));
+
+// Shared shader inputs, one object each, so a frame sets them once.
+const U = {
+  uTime: { value: 0 }, uPulse: { value: 0 }, uDark: { value: DARK ? 1 : 0 },
+  uFogNear: { value: 80 }, uFogFar: { value: 260 }, uFogColor: { value: BG.clone() },
+};
+
+// ---- State ----------------------------------------------------------------------------------
+const arena = makeArena(random);
+let attractSeed = (Math.random() * 4294967296) >>> 0;
+const attractRandom = () => {                       // the title screen's own randomness, never the game's
+  attractSeed = (attractSeed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(attractSeed ^ (attractSeed >>> 15), attractSeed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+let resets = 0, attract = true, attractAcc = 0, attractWait = 0;
+let phase = 'idle', phaseT = 0, countShown = 0, roundNo = 0, roundWinner = -1, matchWinner = -1;
+const scores = [0, 0, 0, 0];
+let slowmo = 0, nearCooldown = 0, skipping = false, streak = FIXED_SEED ? 0 : saved.get('streak', 0);
+let camMode = saved.get(CAM_KEY, 'chase') === 'top' ? 'top' : 'chase';
+let match = null;                                   // the match's running stats
+let time = 0, beat = 0, beatBar = 0, chroma = 0, flash = 0, bannerT = 0, toastT = 0;
+score = streak;
+
+// ---- Scene objects --------------------------------------------------------------------------
+let composer, bloom, finish, floorMat, skyMat, perimeter, crashLight, marker;
+const wakes = [], skiffs = [];
+// px/cx: the rider at the previous and the latest rules step, blended by alpha each frame. ox/oz: a
+// visual offset that eases the model across when a turn moves the rules' rider sideways.
+const ridersView = [0, 1, 2, 3].map(() => ({ px: 0, pz: 0, cx: 0, cz: 0, hx: 0, hz: 0, ox: 0, oz: 0, dir: 0, yaw: 0, bank: 0, sparkAcc: 0, exhaustAcc: 0 }));
+let lineAcc = 0;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), ovPos = new THREE.Vector3(), ovLook = new THREE.Vector3(0, 0, 2);
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _chasePos = new THREE.Vector3(), _chaseLook = new THREE.Vector3();
+let camBlend = 1, camRoll = 0, fovKick = 0, camSpin = 0, boostAmt = 0, danger = 0, lastAlpha = 1, mapVer = -1;
+const camYaw = { x: Math.PI, v: 0 }, lookYaw = { x: Math.PI, v: 0 };   // critically damped springs
+let guide, guideStop, DANGER;
+
+// World position of a cell.
+const wx = x => x - HALF, wz = y => y - HALF;
+const yawOf = d => Math.atan2(DX[d], DY[d]);
+const angleTo = (from, to) => { let d = (to - from) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+// A critically damped spring, exact for any frame time: no overshoot, no jitter at odd frame rates.
+function spring(s, target, omega, dt) {
+  const x = s.x - target, e = Math.exp(-omega * dt), t = (s.v + omega * x) * dt;
+  s.v = (s.v - omega * t) * e;
+  s.x = target + (x + t) * e;
+}
+// The heading a waiting turn would give, or -1.
+function queuedDir(r) {
+  if (r.qn === 0) return -1;
+  const code = r.queue[0], d = code === REL_LEFT ? (r.dir + 3) % 4 : code === REL_RIGHT ? (r.dir + 1) % 4 : code;
+  return d === r.dir || d === (r.dir + 2) % 4 ? -1 : d;
+}
+
+// ---- Shaders --------------------------------------------------------------------------------
+const FOG_GLSL = `
+  uniform float uFogNear, uFogFar; uniform vec3 uFogColor; uniform float uDark;
+  float fogOf(float d) { return smoothstep(uFogNear, uFogFar, d); }`;
+const HASH_GLSL = `
+  float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`;
+
+// The tall translucent ribbon. aV runs 0 at the floor to 1 at the top; aD is distance along the wall.
+const WALL_VERT = `
+  attribute float aV; attribute float aD;
+  varying float vV; varying float vD; varying float vDepth; varying vec3 vW;
+  uniform float uSink;
+  void main() {
+    vV = aV; vD = aD;
+    vec3 p = position; p.y *= uSink;
+    vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+    vec4 mv = viewMatrix * w; vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const WALL_FRAG = `
+  ${FOG_GLSL}${HASH_GLSL}
+  uniform vec3 uColor, uHot, uInk; uniform float uFade, uTime, uPulse, uGain; uniform vec2 uNear;
+  varying float vV; varying float vD; varying float vDepth; varying vec3 vW;
+  void main() {
+    float n = hash3(floor(vW * vec3(2.5, 5.0, 2.5)));
+    if (n > uFade) discard;
+    float rim = uFade < 0.999 ? smoothstep(uFade - 0.15, uFade, n) : 0.0;
+    float fog = fogOf(vDepth);
+    float nearFade = smoothstep(uNear.x, uNear.y, vDepth);
+    float top = smoothstep(0.84, 0.97, vV);
+    float flow = 0.5 + 0.5 * sin(vD * 0.8 - uTime * 9.0);
+    if (uDark > 0.5) {
+      float body = 0.05 + 0.34 * vV * vV + 0.1 * flow * vV * vV;
+      vec3 c = uColor * body * (1.0 + uPulse * 0.45) * uGain + uHot * (top * 0.9 + rim * 2.0);
+      gl_FragColor = vec4(c * (1.0 - fog) * nearFade, 1.0);
+    } else {
+      float edge = max(top, 1.0 - smoothstep(0.0, 0.07, vV));
+      vec3 c = mix(uColor, uInk, edge);
+      float a = mix(0.22 + 0.3 * vV + 0.06 * flow, 1.0, edge);
+      a = max(a, rim);
+      gl_FragColor = vec4(mix(c, uFogColor, fog), a * (1.0 - fog * 0.85) * nearFade);
+    }
+  }`;
+// Flat strips: the bright top edge and the light the wall throws on the floor. aS runs -1..1 across.
+const STRIP_VERT = `
+  attribute float aS;
+  varying float vS; varying float vDepth; varying vec3 vW;
+  uniform float uSink;
+  void main() {
+    vS = aS;
+    vec3 p = position; p.y *= uSink;
+    vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz;
+    vec4 mv = viewMatrix * w; vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const STRIP_FRAG = `
+  ${FOG_GLSL}${HASH_GLSL}
+  uniform vec3 uColor; uniform float uFade, uStrength, uSoft, uPulse; uniform vec2 uNear;
+  varying float vS; varying float vDepth; varying vec3 vW;
+  void main() {
+    float n = hash3(floor(vW * vec3(2.5, 5.0, 2.5)));
+    if (n > uFade) discard;
+    float across = 1.0 - abs(vS);
+    float a = mix(1.0, across * across, uSoft) * uStrength * (1.0 + uPulse * 0.4);
+    float fog = fogOf(vDepth);
+    float nearFade = smoothstep(uNear.x, uNear.y, vDepth);
+    if (uDark > 0.5) gl_FragColor = vec4(uColor * a * (1.0 - fog) * nearFade, 1.0);
+    else gl_FragColor = vec4(mix(uColor, uFogColor, fog), clamp(a, 0.0, 1.0) * (1.0 - fog) * nearFade);
+  }`;
+
+// near: the view depths over which a wall fades in. The player's own wake fades early, so the ribbon
+// under the chase camera never fills the screen; every other wall stays solid almost to the lens, so
+// a wall the camera swings toward is always visible.
+const NEAR_OWN = new THREE.Vector2(1.5, 9), NEAR_OTHER = new THREE.Vector2(0.3, 2.2);
+function wallMaterial(c, hot, ink, gain = 1, near = NEAR_OTHER) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uColor: { value: c.clone() }, uHot: { value: (DARK ? hot : c).clone() }, uInk: { value: ink.clone() }, uFade: { value: 1 }, uSink: { value: 1 }, uGain: { value: gain }, uNear: { value: near } },
+    vertexShader: WALL_VERT, fragmentShader: WALL_FRAG,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+function stripMaterial(c, strength, soft, near = NEAR_OTHER) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...U, uColor: { value: c.clone() }, uFade: { value: 1 }, uSink: { value: 1 }, uStrength: { value: strength }, uSoft: { value: soft }, uNear: { value: near } },
+    vertexShader: STRIP_VERT, fragmentShader: STRIP_FRAG,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+}
+
+// One index buffer for every strip: point i has vertices 2i and 2i+1, and segment i joins i to i+1.
+let STRIP_INDEX = null;
+function stripIndex() {
+  if (STRIP_INDEX) return STRIP_INDEX;
+  const idx = new Uint16Array((MAX_POINTS - 1) * 6);
+  for (let i = 0; i < MAX_POINTS - 1; i++) {
+    const a = 2 * i, b = a + 1, c = a + 2, d = a + 3, o = i * 6;
+    idx[o] = a; idx[o + 1] = c; idx[o + 2] = b; idx[o + 3] = b; idx[o + 4] = c; idx[o + 5] = d;
+  }
+  return (STRIP_INDEX = new THREE.BufferAttribute(idx, 1));
+}
+
+// A wake: the wall, its bright top edge and its floor light, three strips that grow in place. New
+// corners are written once; each frame only the last corner, the neck and the head change, so a
+// whole round's wall is three draw calls with a few dozen floats uploaded per frame.
+class Wake {
+  constructor(c, hot, ink, { height = WALL_H, capW = 0.09, glowW = 0.75, gain = 1, capStrength = 1.0, glowStrength = 0.22, near = NEAR_OTHER } = {}) {
+    this.h = height; this.capW = capW; this.glowW = glowW;
+    const make = (extra) => {
+      const g = new THREE.BufferGeometry();
+      const pos = new THREE.BufferAttribute(new Float32Array(MAX_POINTS * 6), 3).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('position', pos);
+      for (const [name, attr] of extra) g.setAttribute(name, attr);
+      g.setIndex(stripIndex());
+      g.setDrawRange(0, 0);
+      return g;
+    };
+    const across = new Float32Array(MAX_POINTS * 2);
+    for (let i = 0; i < MAX_POINTS; i++) { across[2 * i] = 1; across[2 * i + 1] = -1; }
+    const v = new Float32Array(MAX_POINTS * 2);
+    for (let i = 0; i < MAX_POINTS; i++) { v[2 * i] = 0; v[2 * i + 1] = 1; }
+    this.dAttr = new THREE.BufferAttribute(new Float32Array(MAX_POINTS * 2), 1).setUsage(THREE.DynamicDrawUsage);
+    this.wallGeo = make([['aV', new THREE.BufferAttribute(v, 1)], ['aD', this.dAttr]]);
+    const acrossAttr = new THREE.BufferAttribute(across, 1);
+    this.capGeo = make([['aS', acrossAttr]]);
+    this.glowGeo = make([['aS', acrossAttr]]);
+    this.wallMat = wallMaterial(c, hot, ink, gain, near);
+    this.capMat = stripMaterial(DARK ? hot : ink, DARK ? capStrength : 1, 0, near);
+    this.glowMat = stripMaterial(c, DARK ? glowStrength : 0.13, 1, near);
+    this.wall = new THREE.Mesh(this.wallGeo, this.wallMat);
+    this.cap = new THREE.Mesh(this.capGeo, this.capMat);
+    this.glow = new THREE.Mesh(this.glowGeo, this.glowMat);
+    this.wall.renderOrder = 2; this.cap.renderOrder = 3; this.glow.renderOrder = 1;
+    for (const m of [this.wall, this.cap, this.glow]) { m.frustumCulled = false; scene.add(m); }
+    this.cumD = new Float32Array(MAX_POINTS);
+    this.written = 0;
+    this.points = 0;
+  }
+  reset() {
+    this.written = 0;
+    this.points = 0;
+    for (const g of [this.wallGeo, this.capGeo, this.glowGeo]) g.setDrawRange(0, 0);
+    this.setFade(1);
+  }
+  setFade(f) {
+    const visible = f > 0.001;
+    this.wall.visible = this.cap.visible = this.glow.visible = visible;
+    for (const m of [this.wallMat, this.capMat, this.glowMat]) { m.uniforms.uFade.value = f; m.uniforms.uSink.value = 0.35 + 0.65 * f; }
+  }
+  // Writes point i at (x, z) with height h. din/dout are headings (-1 for none) for the strips' miters.
+  point(i, x, z, h, din, dout, d) {
+    const wp = this.wallGeo.attributes.position.array, o = i * 6;
+    wp[o] = x; wp[o + 1] = 0; wp[o + 2] = z; wp[o + 3] = x; wp[o + 4] = h; wp[o + 5] = z;
+    this.dAttr.array[2 * i] = d; this.dAttr.array[2 * i + 1] = d;
+    // Miter: each side line is offset by w along the heading's left normal (-dz, dx).
+    let ox = 0, oz = 0;
+    if (din >= 0) { ox += -DY[din]; oz += DX[din]; }
+    if (dout >= 0) { ox += -DY[dout]; oz += DX[dout]; }
+    if (din >= 0 && dout >= 0 && din === dout) { ox *= 0.5; oz *= 0.5; }
+    const cp = this.capGeo.attributes.position.array, gp = this.glowGeo.attributes.position.array, cw = this.capW, gw = this.glowW;
+    cp[o] = x + ox * cw; cp[o + 1] = h + 0.005; cp[o + 2] = z + oz * cw; cp[o + 3] = x - ox * cw; cp[o + 4] = h + 0.005; cp[o + 5] = z - oz * cw;
+    gp[o] = x + ox * gw; gp[o + 1] = 0.03; gp[o + 2] = z + oz * gw; gp[o + 3] = x - ox * gw; gp[o + 4] = 0.03; gp[o + 5] = z - oz * gw;
+  }
+  flush(from, to) {
+    const count = (to - from + 1) * 6;
+    for (const g of [this.wallGeo, this.capGeo, this.glowGeo]) {
+      const p = g.attributes.position;
+      p.addUpdateRange(from * 6, count);
+      p.needsUpdate = true;
+      g.setDrawRange(0, Math.max(0, this.points - 1) * 6);
+    }
+    this.dAttr.addUpdateRange(from * 2, (to - from + 1) * 2);
+    this.dAttr.needsUpdate = true;
+  }
+  // Follows a rider: corners from the rules, then a neck and a low head at its interpolated nose.
+  sync(r, hx, hz) {
+    const nc = r.nc;
+    if (nc === 0) return;
+    const from = Math.max(0, Math.min(this.written, nc) - 1);
+    for (let i = from; i < nc; i++) {
+      const x = wx(r.cx[i]), z = wz(r.cy[i]);
+      const din = i > 0 ? headingBetween(r.cx[i - 1], r.cy[i - 1], r.cx[i], r.cy[i]) : -1;
+      const dout = i < nc - 1 ? headingBetween(r.cx[i], r.cy[i], r.cx[i + 1], r.cy[i + 1]) : r.dir;
+      this.cumD[i] = i === 0 ? 0 : this.cumD[i - 1] + Math.abs(r.cx[i] - r.cx[i - 1]) + Math.abs(r.cy[i] - r.cy[i - 1]);
+      this.point(i, x, z, this.h, din, dout, this.cumD[i]);
+    }
+    this.written = nc;
+    const lx = wx(r.cx[nc - 1]), lz = wz(r.cy[nc - 1]);
+    const seg = Math.abs(hx - lx) + Math.abs(hz - lz), back = Math.min(TAPER, seg), d = r.dir;
+    this.point(nc, hx - DX[d] * back, hz - DY[d] * back, this.h, d, d, this.cumD[nc - 1] + seg - back);
+    this.point(nc + 1, hx, hz, HEAD_H, d, -1, this.cumD[nc - 1] + seg);
+    this.points = nc + 2;
+    this.flush(from, nc + 1);
+  }
+  // A closed loop of fixed corners, for the arena's own wall.
+  loop(corners) {
+    let d = 0;
+    const n = corners.length;
+    for (let i = 0; i < n; i++) {
+      const [x, z] = corners[i], prev = corners[(i - 1 + n - 1) % (n - 1)], next = corners[(i + 1) % n];
+      if (i > 0) d += Math.abs(x - corners[i - 1][0]) + Math.abs(z - corners[i - 1][1]);
+      const din = headingBetween(prev[0], prev[1], x, z), dout = i === n - 1 ? headingBetween(corners[0][0], corners[0][1], corners[1][0], corners[1][1]) : headingBetween(x, z, next[0], next[1]);
+      this.point(i, x, z, this.h, din, dout, d);
+    }
+    this.points = n;
+    this.flush(0, n - 1);
+  }
+}
+function headingBetween(x0, y0, x1, y1) {
+  if (x1 > x0) return 1;
+  if (x1 < x0) return 3;
+  if (y1 > y0) return 2;
+  if (y1 < y0) return 0;
+  return -1;
+}
+
+// ---- The riders' craft: a hover skiff. A long arrowhead hull with a notched tail, a teardrop canopy,
+// two raked tail fins, a hover ring underneath and an emitter at the back where the wall comes out.
+let SKIFF_GEO = null;
+function skiffGeometry() {
+  if (SKIFF_GEO) return SKIFF_GEO;
+  const s = new THREE.Shape();
+  s.moveTo(0, 1.05); s.lineTo(0.5, -0.42); s.lineTo(0.42, -0.6); s.lineTo(0.16, -0.38); s.lineTo(0, -0.5);
+  s.lineTo(-0.16, -0.38); s.lineTo(-0.42, -0.6); s.lineTo(-0.5, -0.42); s.closePath();
+  const hull = new THREE.ExtrudeGeometry(s, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 1 });
+  hull.rotateX(Math.PI / 2).translate(0, 0.42, 0);        // shape +y becomes forward (+z), extruded downward
+  const canopy = new THREE.SphereGeometry(0.2, 14, 8).scale(1, 0.75, 2.4).translate(0, 0.5, 0.12);
+  const fin = new THREE.BoxGeometry(0.04, 0.32, 0.42).translate(0, 0.16, 0);
+  const ring = new THREE.TorusGeometry(0.42, 0.045, 6, 32).rotateX(Math.PI / 2).translate(0, 0.12, -0.05);
+  const emitter = new THREE.CylinderGeometry(0.1, 0.14, 0.18, 10).rotateX(Math.PI / 2).translate(0, 0.33, -0.55);
+  // Fins, hover ring and emitter share one material, so they are baked into one mesh: one draw call.
+  const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+  const trim = mergeParts([[fin, at(0.26, 0.42, -0.36, -0.35, 0, 0.45)], [fin, at(-0.26, 0.42, -0.36, -0.35, 0, -0.45)], [ring, at(0, 0, 0)], [emitter, at(0, 0, 0)]]);
+  const halo = new THREE.RingGeometry(0.95, 1.3, 40).rotateX(-Math.PI / 2).translate(0, 0.04, 0);
+  return (SKIFF_GEO = { hull, edges: new THREE.EdgesGeometry(hull, 25), canopy, trim, halo, flare: new THREE.SphereGeometry(0.16, 10, 8) });
+}
+// Bakes [geometry, matrix] pairs into one non-indexed geometry (positions and normals).
+function mergeParts(parts) {
+  const list = parts.map(([g, m]) => (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(m));
+  const n = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+  let o = 0;
+  for (const g of list) {
+    pos.set(g.attributes.position.array, o * 3);
+    nor.set(g.attributes.normal.array, o * 3);
+    o += g.attributes.position.count;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+function makeSkiff(i) {
+  const g = skiffGeometry(), c = RIDER[i];
+  const group = new THREE.Group(), body = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: DARK ? 0.28 : 0.08, roughness: 0.32, metalness: 0.25, flatShading: true });
+  const glassMat = new THREE.MeshStandardMaterial({ color: mix(BG, c, DARK ? 0.25 : 0.15), emissive: c, emissiveIntensity: DARK ? 0.2 : 0, roughness: 0.15, metalness: 0.6 });
+  const trimMat = new THREE.MeshBasicMaterial({ color: DARK ? HOT[i] : INK[i] });
+  const hull = new THREE.Mesh(g.hull, hullMat);
+  const edges = new THREE.LineSegments(g.edges, new THREE.LineBasicMaterial({ color: DARK ? HOT[i] : INK[i] }));
+  const canopy = new THREE.Mesh(g.canopy, glassMat);
+  const trim = new THREE.Mesh(g.trim, trimMat);
+  const flareMat = new THREE.MeshBasicMaterial({ color: DARK ? HOT[i] : c, transparent: true, opacity: DARK ? 0.75 : 0.85, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: false });
+  const flare = new THREE.Mesh(g.flare, flareMat);
+  flare.position.set(0, 0.33, -0.68);
+  body.add(hull, edges, canopy, trim, flare);
+  // The warning halo: a ring on the floor that pulses when a rival is about to cut across your lane.
+  const halo = new THREE.Mesh(g.halo, new THREE.MeshBasicMaterial({ color: DARK ? HOT[i] : INK[i], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  halo.visible = false;
+  halo.renderOrder = 4;
+  group.add(body, halo);
+  scene.add(group);
+  return { group, body, flare, halo };
+}
+
+// ---- Particles: sparks and shards, two InstancedMeshes kept as packed pools: live particles sit at
+// the front, a dead one is swapped with the last, and only the live part of each buffer is uploaded
+// and drawn. Cosmetic only, so Math.random() is fine. Nothing allocates per frame.
+const SPARKS = 1800, SHARDS = 360;
+const sp = { pos: new Float32Array(SPARKS * 3), vel: new Float32Array(SPARKS * 3), life: new Float32Array(SPARKS), max: new Float32Array(SPARKS), size: new Float32Array(SPARKS), grav: new Float32Array(SPARKS), n: 0, drawn: 0, mesh: null, col: null };
+const sh = { pos: new Float32Array(SHARDS * 3), vel: new Float32Array(SHARDS * 3), life: new Float32Array(SHARDS), max: new Float32Array(SHARDS), spin: new Float32Array(SHARDS), axis: [], angle: new Float32Array(SHARDS), n: 0, drawn: 0, mesh: null, col: null };
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
+
+function slot(pool, size) {
+  if (pool.n < size) return pool.n++;
+  return (Math.random() * size) | 0;                    // full: replace one at random
+}
+function copy3(a, i, j) { a[i * 3] = a[j * 3]; a[i * 3 + 1] = a[j * 3 + 1]; a[i * 3 + 2] = a[j * 3 + 2]; }
+function spark(x, y, z, vx, vy, vz, c, life, size, grav = 9) {
+  const i = slot(sp, SPARKS);
+  sp.pos[i * 3] = x; sp.pos[i * 3 + 1] = y; sp.pos[i * 3 + 2] = z;
+  sp.vel[i * 3] = vx; sp.vel[i * 3 + 1] = vy; sp.vel[i * 3 + 2] = vz;
+  sp.life[i] = sp.max[i] = life; sp.size[i] = size; sp.grav[i] = grav;
+  sp.col[i * 3] = c.r; sp.col[i * 3 + 1] = c.g; sp.col[i * 3 + 2] = c.b;
+}
+function shard(x, y, z, vx, vy, vz, c, life) {
+  const i = slot(sh, SHARDS);
+  sh.pos[i * 3] = x; sh.pos[i * 3 + 1] = y; sh.pos[i * 3 + 2] = z;
+  sh.vel[i * 3] = vx; sh.vel[i * 3 + 1] = vy; sh.vel[i * 3 + 2] = vz;
+  sh.life[i] = sh.max[i] = life; sh.spin[i] = (Math.random() - 0.5) * 22; sh.angle[i] = Math.random() * TAU;
+  sh.axis[i].set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+  sh.col[i * 3] = c.r; sh.col[i * 3 + 1] = c.g; sh.col[i * 3 + 2] = c.b;
+}
+function killSpark(i) {
+  const j = --sp.n;
+  if (i === j) return;
+  copy3(sp.pos, i, j); copy3(sp.vel, i, j); copy3(sp.col, i, j);
+  sp.life[i] = sp.life[j]; sp.max[i] = sp.max[j]; sp.size[i] = sp.size[j]; sp.grav[i] = sp.grav[j];
+}
+function killShard(i) {
+  const j = --sh.n;
+  if (i === j) return;
+  copy3(sh.pos, i, j); copy3(sh.vel, i, j); copy3(sh.col, i, j);
+  sh.life[i] = sh.life[j]; sh.max[i] = sh.max[j]; sh.spin[i] = sh.spin[j]; sh.angle[i] = sh.angle[j]; sh.axis[i].copy(sh.axis[j]);
+}
+function clearParticles() {
+  sp.n = sh.n = 0;
+  publish(sp); publish(sh);
+}
+// Uploads only the live part of a pool, and nothing at all once it has been empty for a frame.
+function publish(pool) {
+  const m = pool.mesh;
+  m.count = pool.n;
+  m.visible = pool.n > 0;
+  if (pool.n === 0 && pool.drawn === 0) return;
+  pool.drawn = pool.n;
+  if (pool.n === 0) return;
+  const im = m.instanceMatrix, ic = m.instanceColor;
+  im.clearUpdateRanges(); im.addUpdateRange(0, pool.n * 16); im.needsUpdate = true;
+  ic.clearUpdateRanges(); ic.addUpdateRange(0, pool.n * 3); ic.needsUpdate = true;
+}
+function stepParticles(dt) {
+  const m = sp.mesh.instanceMatrix.array, drag = Math.exp(-2.2 * dt);
+  for (let i = 0; i < sp.n;) {
+    sp.life[i] -= dt;
+    if (sp.life[i] <= 0) { killSpark(i); continue; }      // the swapped-in one is stepped at this same i
+    const k = i * 3, o = i * 16;
+    sp.vel[k] *= drag; sp.vel[k + 2] *= drag; sp.vel[k + 1] = sp.vel[k + 1] * drag - sp.grav[i] * dt;
+    sp.pos[k] += sp.vel[k] * dt; sp.pos[k + 1] += sp.vel[k + 1] * dt; sp.pos[k + 2] += sp.vel[k + 2] * dt;
+    if (sp.pos[k + 1] < 0.02) { sp.pos[k + 1] = 0.02; sp.vel[k + 1] *= -0.35; }
+    // A streak along its velocity: z axis = direction, stretched by speed, shrinking as it dies.
+    const vx = sp.vel[k], vy = sp.vel[k + 1], vz = sp.vel[k + 2], v = Math.hypot(vx, vy, vz) || 1e-4;
+    const zx = vx / v, zy = vy / v, zz = vz / v;
+    let xx = zz, xz = -zx, xl = Math.hypot(xx, xz);
+    if (xl < 1e-3) { xx = 1; xz = 0; xl = 1; }
+    xx /= xl; xz /= xl;
+    const yx = zy * xz, yy = zz * xx - zx * xz, yz = -zy * xx;
+    const s = sp.size[i] * (sp.life[i] / sp.max[i]), len = s + v * 0.035;
+    m[o] = xx * s; m[o + 1] = 0; m[o + 2] = xz * s; m[o + 3] = 0;
+    m[o + 4] = yx * s; m[o + 5] = yy * s; m[o + 6] = yz * s; m[o + 7] = 0;
+    m[o + 8] = zx * len; m[o + 9] = zy * len; m[o + 10] = zz * len; m[o + 11] = 0;
+    m[o + 12] = sp.pos[k]; m[o + 13] = sp.pos[k + 1]; m[o + 14] = sp.pos[k + 2]; m[o + 15] = 1;
+    i++;
+  }
+  publish(sp);
+  const n = sh.mesh.instanceMatrix.array;
+  for (let i = 0; i < sh.n;) {
+    sh.life[i] -= dt;
+    if (sh.life[i] <= 0) { killShard(i); continue; }
+    const k = i * 3;
+    sh.vel[k + 1] -= 14 * dt;
+    sh.pos[k] += sh.vel[k] * dt; sh.pos[k + 1] += sh.vel[k + 1] * dt; sh.pos[k + 2] += sh.vel[k + 2] * dt;
+    if (sh.pos[k + 1] < 0.1) { sh.pos[k + 1] = 0.1; sh.vel[k + 1] *= -0.4; sh.vel[k] *= 0.7; sh.vel[k + 2] *= 0.7; sh.spin[i] *= 0.7; }
+    sh.angle[i] += sh.spin[i] * dt;
+    const t = sh.life[i] / sh.max[i], sc = t < 0.3 ? t / 0.3 : 1;
+    _m.compose(_p.set(sh.pos[k], sh.pos[k + 1], sh.pos[k + 2]), _q.setFromAxisAngle(sh.axis[i], sh.angle[i]), _s.set(sc, sc, sc));
+    _m.toArray(n, i * 16);
+    i++;
+  }
+  publish(sh);
+}
+
+// ---- A post pass of our own: chromatic split on hits, an edge flash on close calls, a red edge when a
+// wall is close ahead. It switches itself off while there is nothing to show (the vignette is CSS), so a
+// quiet frame costs no extra full-screen pass. The bundle has no ShaderPass, but EffectComposer takes
+// anything with render/setSize and these flags.
+class FinishPass {
+  constructor() {
+    this.enabled = true; this.needsSwap = true; this.clear = false; this.renderToScreen = false;
+    this.uniforms = { tDiffuse: { value: null }, uAmount: { value: 0 }, uFlash: { value: 0 }, uFlashColor: { value: (DARK ? HOT[0] : RIDER[0]).clone() }, uDanger: { value: 0 }, uDangerColor: { value: color(PALETTE.red) } };
+    this.material = new THREE.ShaderMaterial({
+      uniforms: this.uniforms, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        uniform sampler2D tDiffuse; uniform float uAmount, uFlash, uDanger; uniform vec3 uFlashColor, uDangerColor;
+        varying vec2 vUv;
+        void main() {
+          vec2 c = vUv - 0.5; float r = length(c);
+          vec2 off = c * uAmount * (0.4 + r * 1.6);
+          vec4 base = texture2D(tDiffuse, vUv);
+          vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, base.g, texture2D(tDiffuse, vUv - off).b);
+          col = mix(col, uFlashColor, uFlash * smoothstep(0.2, 0.75, r));
+          col = mix(col, uDangerColor, uDanger * smoothstep(0.3, 0.9, r));
+          gl_FragColor = vec4(col, base.a);
+        }`,
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.material);
+    this.quad.frustumCulled = false;
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+  setSize() {}
+  render(r, writeBuffer, readBuffer) {
+    this.uniforms.tDiffuse.value = readBuffer.texture;
+    r.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    r.render(this.quad, this.cam);
+  }
+  dispose() { this.material.dispose(); this.quad.geometry.dispose(); }
+}
+
+// ---- Audio: synthwave written as code and scheduled ahead on the audio clock, so it never drifts
+// with the frame rate; the beat it schedules is what pulses the floor. An engine hum follows speed.
+const BPM = 116, SIXTEENTH = 60 / BPM / 4;
+const CHORDS = [[45, [0, 3, 7]], [41, [0, 4, 7]], [48, [0, 4, 7]], [43, [0, 4, 7]]];   // Am F C G
+const au = { ready: false, ctx: null, master: null, music: null, tone: null, sfx: null, delay: null, noise: null, hum: null, humGain: null, humFilter: null, next: 0, step: 0, kicks: new Float64Array(8), kickN: 0, bars: new Float64Array(4), barN: 0, muted: null, grindT: 0 };
+const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+
+function initAudio() {
+  const ctx = _audio;
+  au.ctx = ctx;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 4;
+  au.master = ctx.createGain(); au.master.gain.value = _muted ? 0 : 0.9;
+  au.master.connect(comp).connect(ctx.destination);
+  au.tone = ctx.createBiquadFilter(); au.tone.type = 'lowpass'; au.tone.frequency.value = 900; au.tone.Q.value = 0.7;
+  au.music = ctx.createGain(); au.music.gain.value = 0.5;
+  au.tone.connect(au.music).connect(au.master);
+  au.delay = ctx.createDelay(1); au.delay.delayTime.value = SIXTEENTH * 3;
+  const feedback = ctx.createGain(); feedback.gain.value = 0.38;
+  const wet = ctx.createGain(); wet.gain.value = 0.32;
+  au.delay.connect(feedback).connect(au.delay);
+  au.delay.connect(wet).connect(au.tone);
+  au.sfx = ctx.createGain(); au.sfx.gain.value = 0.85; au.sfx.connect(au.master);
+  const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  au.noise = buffer;
+  // The engine: a saw and a sub square, filtered, pitched by the player's speed.
+  au.humFilter = ctx.createBiquadFilter(); au.humFilter.type = 'lowpass'; au.humFilter.frequency.value = 400; au.humFilter.Q.value = 3;
+  au.humGain = ctx.createGain(); au.humGain.gain.value = 0;
+  const saw = ctx.createOscillator(), sub = ctx.createOscillator();
+  saw.type = 'sawtooth'; sub.type = 'square';
+  saw.frequency.value = 70; sub.frequency.value = 35;
+  const subGain = ctx.createGain(); subGain.gain.value = 0.5;
+  saw.connect(au.humFilter); sub.connect(subGain).connect(au.humFilter);
+  au.humFilter.connect(au.humGain).connect(au.sfx);
+  saw.start(); sub.start();
+  au.hum = { saw, sub };
+  au.next = ctx.currentTime + 0.1;
+  au.ready = true;
+}
+
+function env(node, t, peak, attack, decay) {
+  peak = Math.max(peak, 0.0002);                          // an exponential ramp can never reach zero
+  node.gain.setValueAtTime(0.0001, t);
+  node.gain.exponentialRampToValueAtTime(peak, t + attack);
+  node.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+function osc(type, freq, t, dur, peak, dest, slideTo = 0, attack = 0.005, detune = 0) {
+  const o = au.ctx.createOscillator(), g = au.ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (detune) o.detune.value = detune;
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  env(g, t, peak, attack, dur);
+  o.connect(g).connect(dest);
+  o.start(t);
+  o.stop(t + attack + dur + 0.05);
+  return g;                               // the enveloped output, for a send
+}
+function hiss(t, dur, peak, type, freq, dest, q = 1, sweepTo = 0) {
+  const s = au.ctx.createBufferSource(), f = au.ctx.createBiquadFilter(), g = au.ctx.createGain();
+  s.buffer = au.noise;
+  f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  env(g, t, peak, 0.004, dur);
+  s.connect(f).connect(g).connect(dest);
+  s.start(t, Math.random() * 0.5);
+  s.stop(t + dur + 0.05);
+}
+
+// One sixteenth of music. The race gets the lead and the snare; the screens get a softer bed.
+function musicStep(step, t) {
+  const s = step % 16, bar = (step >> 4) % 4, [root, tones] = CHORDS[bar];
+  const racing = state === 'playing' && phase === 'race';
+  const dest = au.tone;
+  if (s % 4 === 0) {
+    osc('sine', 150, t, 0.28, 0.9, dest, 42);
+    au.kicks[au.kickN++ % au.kicks.length] = t;
+    if (s === 0) au.bars[au.barN++ % au.bars.length] = t;
+  }
+  if (racing && (s === 4 || s === 12)) { hiss(t, 0.16, 0.35, 'bandpass', 1900, dest, 0.8); osc('triangle', 190, t, 0.09, 0.25, dest, 120); }
+  if (s % 2 === 1) hiss(t, s === 15 ? 0.12 : 0.035, racing ? 0.12 : 0.06, 'highpass', 7500, dest);
+  // The bass: driving sixteenths, root and octave, the filter opening on the beat.
+  const o = au.ctx.createOscillator(), f = au.ctx.createBiquadFilter(), g = au.ctx.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(midi(root - 12 + (s % 4 === 2 ? 12 : 0)), t);
+  f.type = 'lowpass'; f.Q.value = 6; f.frequency.setValueAtTime(s % 4 === 0 ? 1400 : 700, t); f.frequency.exponentialRampToValueAtTime(180, t + SIXTEENTH * 0.9);
+  env(g, t, 0.22, 0.004, SIXTEENTH * 0.85);
+  o.connect(f).connect(g).connect(dest);
+  o.start(t); o.stop(t + SIXTEENTH + 0.05);
+  // The arpeggio, into the echo.
+  if (racing || phase === 'countdown') {
+    const pattern = [0, 1, 2, 3, 2, 1, 2, 3], k = pattern[s % 8], note = root + 24 + (k === 3 ? 12 : tones[k]);
+    osc('square', midi(note), t, SIXTEENTH * 0.8, racing ? 0.05 : 0.03, dest).connect(au.delay);
+  }
+  // The pad, a slow detuned chord each bar.
+  if (s === 0) for (const tone of tones) for (let detune = -7; detune <= 7; detune += 14) osc('sawtooth', midi(root + 12 + tone), t, SIXTEENTH * 15, 0.022, dest, 0, 0.35, detune);
+}
+
+function updateAudio() {
+  try { updateAudioNow(); } catch {}
+}
+function updateAudioNow() {
+  if (!au.ready) { if (_audio && _audio.state === 'running') initAudio(); else return; }
+  const ctx = au.ctx, now = ctx.currentTime;
+  if (au.muted !== _muted) { au.muted = _muted; au.master.gain.setTargetAtTime(_muted ? 0 : 0.9, now, 0.03); }
+  if (au.next < now) { au.next = now + 0.05; }                       // after a hidden tab: start again, don't flood
+  while (au.next < now + 0.12) { musicStep(au.step++, au.next); au.next += SIXTEENTH; }
+  const playing = state === 'playing', racing = playing && phase === 'race';
+  au.tone.frequency.setTargetAtTime(playing ? 15000 : state === 'paused' ? 450 : 900, now, 0.08);
+  au.music.gain.setTargetAtTime(playing ? 0.75 : 0.45, now, 0.1);
+  const me = arena.riders[0];
+  const humOn = racing && me.alive && !attract;
+  const speed = me.speed || RULES.speed;
+  au.hum.saw.frequency.setTargetAtTime(30 + speed * 3.1, now, 0.05);
+  au.hum.sub.frequency.setTargetAtTime(15 + speed * 1.55, now, 0.05);
+  au.humFilter.frequency.setTargetAtTime(250 + speed * 30 + (me.boosting ? 900 : 0), now, 0.05);
+  au.humGain.gain.setTargetAtTime(humOn ? (me.boosting ? 0.11 : 0.06) * (slowmo > 0 ? 0.5 : 1) : 0, now, 0.06);
+}
+
+const sfxOn = () => au.ready && !attract && state === 'playing';
+// Sound must never break the game: any failure in the audio graph is swallowed, once per call.
+function safely(fn) { return arg => { try { fn(arg); } catch {} }; }
+const sfxCrash = safely(function sfxCrash(near) {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime, v = 0.25 + 0.55 * near;
+  hiss(t, 0.9, v, 'lowpass', 2400, au.sfx, 0.7, 120);
+  osc('sine', 110, t, 0.7, v, au.sfx, 28);
+  osc('square', 900, t, 0.25, 0.06 * near, au.sfx, 60);
+});
+const sfxBoost = safely(function sfxBoost() {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  hiss(t, 0.5, 0.28, 'bandpass', 500, au.sfx, 2, 4200);
+  osc('sawtooth', 160, t, 0.4, 0.07, au.sfx, 520);
+});
+const sfxGrind = safely(function sfxGrind(strength) {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  hiss(t, 0.05, 0.08 + strength * 0.15, 'highpass', 3200 + Math.random() * 2500, au.sfx, 2);
+});
+const sfxNear = safely(function sfxNear() {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  hiss(t, 0.45, 0.3, 'bandpass', 5000, au.sfx, 3, 500);
+  osc('sine', 1320, t, 0.3, 0.08, au.sfx, 1980);
+});
+const sfxBeep = safely(function sfxBeep(go) {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  if (go) for (const n of [69, 73, 76, 81]) osc('square', midi(n), t, 0.45, 0.05, au.sfx);
+  else osc('square', midi(69), t, 0.14, 0.07, au.sfx);
+});
+const sfxScrape = safely(function sfxScrape() {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  hiss(t, 0.28, 0.32, 'bandpass', 2600, au.sfx, 4, 900);
+  osc('square', 220, t, 0.2, 0.05, au.sfx, 160);
+});
+const sfxWarn = safely(function sfxWarn() {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime;
+  osc('triangle', 880, t, 0.08, 0.05, au.sfx);
+  osc('triangle', 660, t + 0.09, 0.1, 0.05, au.sfx);
+});
+const sfxTurn = safely(function sfxTurn() { if (sfxOn()) osc('sine', 1500, au.ctx.currentTime, 0.025, 0.03, au.sfx, 900); });
+const sfxGone = safely(function sfxGone() { if (sfxOn()) osc('square', 520, au.ctx.currentTime, 0.5, 0.025, au.sfx, 70); });
+const sfxRound = safely(function sfxRound(won) {
+  if (!sfxOn()) return;
+  const t = au.ctx.currentTime, notes = won ? [69, 72, 76, 81, 84] : [64, 60, 57];
+  notes.forEach((n, i) => osc(won ? 'square' : 'triangle', midi(n), t + i * 0.09, 0.3, 0.06, au.sfx));
+});
+
+// ---- Quality: measured, not guessed --------------------------------------------------------
+// Levels from sharpest to lightest. The game watches its own frame time; two slow seconds in a row
+// (under ~55 fps) step down a level, a very slow one two. After a long smooth spell it tries one level
+// up again; if that level proves too slow it is never tried again this session. The level reached is
+// saved, and the next launch starts one step better than it, so a passing slowdown is not forever.
+const DPR = Math.max(1, devicePixelRatio || 1);
+const QUALITY = [
+  { pr: Math.min(DPR, 1.5), samples: 4, bloom: 0.5 },
+  { pr: Math.min(DPR, 1.25), samples: 4, bloom: 0.5 },
+  { pr: 1, samples: 2, bloom: 0.5 },
+  { pr: 0.85, samples: 0, bloom: 0.4 },
+  { pr: 0.72, samples: 0, bloom: 0.35 },
+  { pr: 0.6, samples: 0, bloom: 0.3 },
+];
+const forcedQuality = launchParam('quality');
+const quality = {
+  ix: forcedQuality !== null ? Math.min(QUALITY.length - 1, Math.max(0, Number(forcedQuality) | 0)) : Math.min(QUALITY.length - 1, Math.max(0, (Number(saved.get(QUALITY_KEY, 0)) | 0) - 1)),
+  locked: forcedQuality !== null, best: 0, last: 0, hold: 2.5, frames: 0, sum: 0, bad: 0, good: 0, trial: false, changes: 0,
+};
+function setQuality(ix) {
+  ix = Math.min(QUALITY.length - 1, Math.max(0, ix));
+  if (ix === quality.ix || !composer) return;
+  quality.ix = ix;
+  quality.changes++;
+  const Q = QUALITY[ix];
+  renderer.setPixelRatio(Q.pr);
+  renderer.setSize(innerWidth, innerHeight);
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== Q.samples) { rt.samples = Q.samples; rt.dispose(); }
+  composer.setPixelRatio(Q.pr);                       // resizes both targets and every pass, bloom included
+  quality.hold = 1.5;                                 // the frames right after a change say nothing
+  quality.frames = quality.sum = quality.bad = quality.good = 0;
+  if (!quality.locked) saved.set(QUALITY_KEY, ix);
+}
+function tuneQuality() {
+  const now = performance.now(), ft = quality.last ? now - quality.last : 0;
+  quality.last = now;
+  if (quality.locked || ft <= 0 || ft > 250 || document.hidden) return;   // a hidden window or one hiccup says nothing
+  if (quality.hold > 0) { quality.hold -= ft / 1000; return; }
+  quality.frames++;
+  quality.sum += ft;
+  if (quality.sum < 1000) return;
+  const avg = quality.sum / quality.frames;
+  quality.frames = quality.sum = 0;
+  if (avg > 1000 / 55) {
+    quality.good = 0;
+    if (++quality.bad >= 2 || avg > 30) {
+      if (quality.trial) { quality.best = quality.ix + 1; quality.trial = false; }   // the upgrade did not hold
+      setQuality(quality.ix + (avg > 30 ? 2 : 1));
+    }
+    return;
+  }
+  quality.bad = 0;
+  quality.good++;
+  if (quality.trial && quality.good >= 4) quality.trial = false;
+  // Headroom: a high-refresh screen shows it at once; a 60 Hz one only as a long, steady spell.
+  if (!quality.trial && quality.ix > quality.best && quality.good >= (avg < 1000 / 75 ? 4 : 30)) {
+    setQuality(quality.ix - 1);
+    quality.trial = true;
+  }
+}
+
+// ---- Build ----------------------------------------------------------------------------------
+function build() {
+  document.documentElement.dataset.mode = DARK ? 'dark' : 'light';
+  camera.far = 2400;
+  camera.updateProjectionMatrix();
+
+  // The floor: one big plane whose shader draws a grid that pulses with the kick drum and sends a ring
+  // out from the centre on every bar. Brighter inside the arena, fading to nothing toward the horizon.
+  floorMat = new THREE.ShaderMaterial({
+    uniforms: {
+      ...U, uBg: { value: BG.clone() }, uLine: { value: (DARK ? mix(PALETTE.muted, PALETTE.accent, 0.45) : mix(PALETTE.muted, PALETTE.foreground, 0.35)) },
+      uMajor: { value: DARK ? ACCENT.clone() : mix(PALETTE.foreground, PALETTE.accent, 0.3) }, uHalf: { value: (N + 1) / 2 }, uWave: { value: -100 }, uBeat: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vW; varying float vDepth;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mv = viewMatrix * w; vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `
+      ${FOG_GLSL}
+      uniform vec3 uBg, uLine, uMajor; uniform float uHalf, uWave, uBeat, uTime;
+      varying vec3 vW; varying float vDepth;
+      float lines(vec2 p, float spacing, float width) {
+        vec2 c = p / spacing;
+        vec2 d = abs(fract(c - 0.5) - 0.5) * spacing;
+        vec2 aa = fwidth(p) * 1.2;
+        vec2 l = 1.0 - smoothstep(vec2(width), vec2(width) + aa, d);
+        float fade = 1.0 - smoothstep(0.25, 0.9, max(aa.x, aa.y) / spacing * 6.0);
+        return max(l.x, l.y) * fade;
+      }
+      void main() {
+        vec2 p = vW.xz;
+        float edge = max(abs(p.x), abs(p.y));
+        float inside = 1.0 - smoothstep(uHalf - 0.2, uHalf + 0.6, edge);
+        float minor = lines(p + 0.5, 4.0, 0.035);
+        float major = lines(p + 0.5, 16.0, 0.07);
+        float r = length(p);
+        float wave = exp(-pow((r - uWave) * 0.16, 2.0)) * (1.0 - smoothstep(0.0, uHalf * 2.4, uWave));
+        float pulse = 0.65 + 0.7 * uBeat;
+        float amt = (minor * 0.3 + major * 0.55) * mix(0.28, 1.0, inside) * pulse + (minor + major) * wave * 0.9 * inside;
+        float pool = inside * (1.0 - smoothstep(0.0, uHalf * 1.3, r)) * 0.06;
+        float fog = fogOf(vDepth);
+        vec3 c;
+        if (uDark > 0.5) c = uBg + uLine * amt + uMajor * (major * 0.12 * inside * pulse + wave * 0.3 * inside) + uLine * pool;
+        else c = mix(uBg, uLine, clamp(amt * 0.75, 0.0, 1.0)) - pool * 0.4 * (uBg - uLine);
+        gl_FragColor = vec4(mix(c, uFogColor, fog), 1.0);
+      }`,
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), floorMat);
+  floor.renderOrder = 0;
+  scene.add(floor);
+
+  // The sky: a glow along the horizon, dark above. A faint field of stars in the dark theme.
+  const glow = mix(PALETTE.accent, PALETTE.magenta, 0.5);
+  skyMat = new THREE.ShaderMaterial({
+    uniforms: { uBg: { value: BG.clone() }, uGlow: { value: glow }, uDark: U.uDark, uPulse: U.uPulse },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 uBg, uGlow; uniform float uDark, uPulse; varying vec3 vDir;
+      void main() {
+        float y = vDir.y;
+        float band = exp(-max(y, 0.0) * 9.0) * step(-0.02, y);
+        float haze = exp(-max(y, 0.0) * 2.5) * 0.25;
+        vec3 c = uDark > 0.5 ? uBg + uGlow * (band * (0.32 + uPulse * 0.05) + haze * 0.18) : mix(uBg, uGlow, band * 0.22 + haze * 0.12);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    side: THREE.BackSide, depthWrite: false, fog: false,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), skyMat);
+  sky.renderOrder = -1;
+  scene.add(sky);
+  if (DARK) {
+    const stars = 500, pos = new Float32Array(stars * 3);
+    for (let i = 0; i < stars; i++) {
+      const a = Math.random() * TAU, y = 0.08 + Math.random() * 0.9, r = Math.sqrt(1 - y * y);
+      pos.set([Math.cos(a) * r * 1700, y * 1700, Math.sin(a) * r * 1700], i * 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: mix(PALETTE.background, PALETTE.foreground, 0.55), size: 2.2, sizeAttenuation: false, fog: false })));
+  }
+
+  // A distant ridge of mountains with a lit crest, so the arena sits in a world.
+  const ridge = [], crest = [], peaks = 140, R = 1100;
+  for (let i = 0; i <= peaks; i++) {
+    const a = i / peaks * TAU, h = 30 + Math.abs(Math.sin(i * 1.7) * 60 + Math.sin(i * 0.37) * 90) * (0.6 + Math.random() * 0.5);
+    const x = Math.cos(a) * R, z = Math.sin(a) * R;
+    ridge.push(x, -2, z, x, h, z);
+    crest.push(x, h, z);
+  }
+  const ridgeGeo = new THREE.BufferGeometry();
+  ridgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ridge, 3));
+  const ridgeIdx = [];
+  for (let i = 0; i < peaks; i++) { const a = 2 * i; ridgeIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  ridgeGeo.setIndex(ridgeIdx);
+  scene.add(new THREE.Mesh(ridgeGeo, new THREE.MeshBasicMaterial({ color: mix(PALETTE.background, DARK ? PALETTE.accent : PALETTE.foreground, DARK ? 0.06 : 0.1), side: THREE.DoubleSide, fog: false })));
+  const crestGeo = new THREE.BufferGeometry();
+  crestGeo.setAttribute('position', new THREE.Float32BufferAttribute(crest, 3));
+  scene.add(new THREE.Line(crestGeo, new THREE.LineBasicMaterial({ color: DARK ? glow : mix(PALETTE.foreground, PALETTE.background, 0.4), fog: false })));
+
+  // The arena's wall: a taller wake in the accent colour, all the way round.
+  const h = (N + 1) / 2;
+  perimeter = new Wake(mix(PALETTE.accent, PALETTE.foreground, DARK ? 0.15 : 0), mix(PALETTE.accent, PALETTE.foreground, 0.5).lerp(WHITE, DARK ? 0.4 : 0), FG.clone().lerp(ACCENT, 0.3), { height: 2.4, capW: 0.14, glowW: 1.6, gain: 0.55, capStrength: 0.75, glowStrength: 0.16 });
+  perimeter.loop([[-h, -h], [h, -h], [h, h], [-h, h], [-h, -h]]);
+
+  for (let i = 0; i < 4; i++) {
+    wakes.push(new Wake(RIDER[i], HOT[i], INK[i], i === 0 ? { gain: 1.2, capStrength: 1.1, near: NEAR_OWN } : {}));
+    skiffs.push(makeSkiff(i));
+  }
+
+  // The player's marker: a ring on the floor that shows up as the camera pulls out to the overview.
+  marker = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.85, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: DARK ? HOT[0] : INK[0], transparent: true, opacity: 0, depthWrite: false, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  marker.position.y = 0.05;
+  marker.renderOrder = 4;
+  scene.add(marker);
+
+  sp.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }), SPARKS);
+  sh.mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.3), DARK ? new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }) : new THREE.MeshStandardMaterial({ roughness: 0.4, flatShading: true }), SHARDS);
+  for (const m of [sp.mesh, sh.mesh]) {
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceMatrix.array.fill(0);
+    m.setColorAt(0, WHITE);
+    m.frustumCulled = false;
+    m.renderOrder = 5;
+    scene.add(m);
+  }
+  for (let i = 0; i < SHARDS; i++) sh.axis.push(new THREE.Vector3(0, 1, 0));
+
+  for (const pool of [sp, sh]) { pool.col = pool.mesh.instanceColor.array; pool.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); pool.mesh.count = 0; }
+
+  // The path guide: chevrons on the floor along the next cells ahead of the player, and along a waiting
+  // turn. They redden as a wall comes close, and a bar marks the wall itself. Two draw calls.
+  DANGER = DARK ? color(PALETTE.red).lerp(WHITE, 0.15) : color(PALETTE.red);
+  const chev = new THREE.Shape();
+  chev.moveTo(-0.4, -0.12); chev.lineTo(0, 0.28); chev.lineTo(0.4, -0.12); chev.lineTo(0.4, -0.27); chev.lineTo(0, 0.13); chev.lineTo(-0.4, -0.27); chev.closePath();
+  guide = new THREE.InstancedMesh(new THREE.ShapeGeometry(chev).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }), GUIDE_LEN + 6);
+  guide.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  guide.setColorAt(0, WHITE);
+  guide.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  guide.count = 0; guide.frustumCulled = false; guide.renderOrder = 4; guide.position.y = 0.06;
+  scene.add(guide);
+  guideStop = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: DANGER, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: DARK ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  guideStop.renderOrder = 4; guideStop.visible = false;
+  scene.add(guideStop);
+
+  crashLight = new THREE.PointLight(WHITE, 0, 40, 1.2);
+  scene.add(crashLight);
+  sun.castShadow = false;
+
+  // Post: bloom in the dark theme only, our finish pass in both, OutputPass last for colour. The pixel
+  // ratio, the MSAA samples and the bloom's resolution come from the quality level (see tuneQuality).
+  const Q = QUALITY[quality.ix];
+  renderer.setPixelRatio(Q.pr);
+  renderer.setSize(innerWidth, innerHeight);
+  composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * Q.pr, innerHeight * Q.pr, { type: THREE.HalfFloatType, samples: Q.samples }));
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  if (DARK) {
+    // Bloom is soft by nature, so it runs on a reduced copy of the frame: its first blur level is a
+    // quarter of the screen's pixels at the default level, less further down.
+    bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth * Q.bloom, innerHeight * Q.bloom), 0.7, 0.45, 0.32);
+    const bloomSize = bloom.setSize.bind(bloom);
+    bloom.setSize = (w, h) => bloomSize(Math.max(2, Math.round(w * QUALITY[quality.ix].bloom)), Math.max(2, Math.round(h * QUALITY[quality.ix].bloom)));
+    composer.addPass(bloom);
+  }
+  finish = new FinishPass();
+  composer.addPass(finish);
+  composer.addPass(new THREE.OutputPass());
+
+  // HUD pieces that depend on the colours.
+  for (let i = 0; i < 4; i++) {
+    const row = $(`rider-${i}`);
+    row.style.setProperty('--c', HEX[i]);
+    row.querySelector('.rname').textContent = NAMES[i];
+    $(`label-${i}`).style.setProperty('--c', HEX[i]);
+    $(`label-${i}`).textContent = NAMES[i];
+  }
+  document.documentElement.style.setProperty('--you', HEX[0]);
+  document.documentElement.style.setProperty('--vig', '#' + (DARK ? BG.clone().multiplyScalar(0.35) : FG).getHexString());
+  document.documentElement.style.setProperty('--vig-a', DARK ? '75%' : '22%');
+  document.documentElement.style.setProperty('--danger', '#' + DANGER.getHexString());
+  showLevel();
+  HUD = hudElements();
+  setupMinimap();
+  showCameraMode();
+
+  // Leaving the window mid-round pauses it, so a round is never lost to a notification.
+  addEventListener('blur', autoPause);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+}
+function autoPause() { if (state === 'playing') show('paused'); }
+
+// For headless checks only (tests/browser-check.py): #test in the address exposes a read-only view.
+if (launchParam('test') !== null) {
+  window.lightwake = {
+    arena, scores, log: [],
+    get state() { return state; }, get phase() { return phase; }, get round() { return roundNo; }, get camMode() { return camMode; },
+    get streak() { return streak; }, get score() { return score; }, get attract() { return attract; }, get slowmo() { return slowmo; },
+    get muted() { return _muted; }, get matchWinner() { return matchWinner; },
+    get level() { return LEVELS[levelIx].id; }, get quality() { return quality.ix; }, get skill() { return arena.skill; },
+    get guide() { return guide.count; }, get danger() { return danger; },
+    setQuality: ix => setQuality(ix),                  // for the checks only: walks every quality level
+  };
+}
+
+function resized() {
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+  fitCamera(N + 8, N + 8, { tilt: 1.08, target: [0, 0, 2], margin: 0.9 });
+  ovPos.copy(camera.position);
+  composer?.setSize(innerWidth, innerHeight);
+}
+
+// ---- Rounds ---------------------------------------------------------------------------------
+function freshMatch() {
+  return { rounds: 0, won: 0, cuts: 0, near: 0, grind: 0, boost: 0, cells: 0, longest: 0, crashes: 0 };
+}
+function reset() {
+  attract = resets++ === 0;
+  arena.rng = attract ? attractRandom : random;
+  scores.fill(0);
+  roundNo = 0;
+  matchWinner = -1;
+  match = freshMatch();
+  score = streak;
+  if (sp.mesh) clearParticles();
+  newRound();
+  if (!attract) { camBlend = 1; camSpin = 0; }
+}
+// How sharp the rivals are this round: the level's start, a little more as the player takes rounds,
+// as the match goes on and as the streak grows, never more than a few steps above where it started.
+function roundSkill() {
+  const L = LEVELS[levelIx];
+  const ramp = 0.07 * scores[0] + 0.025 * (roundNo - 1) + 0.04 * Math.min(streak, 5);
+  return Math.min(1, L.skill + Math.min(0.4, ramp));
+}
+function newRound() {
+  roundNo++;
+  arena.skill = attract ? 0.6 : roundSkill();
+  arena.dodge = attract ? 0 : LEVELS[levelIx].dodge;
+  arenaReset(arena);
+  arena.riders[0].auto = attract;
+  phase = attract ? 'race' : 'countdown';
+  phaseT = COUNTDOWN;
+  countShown = 0;
+  roundWinner = -1;
+  slowmo = 0; nearCooldown = 0; skipping = false; attractWait = 0;
+  for (let i = 0; i < 4; i++) {
+    const r = arena.riders[i], v = ridersView[i];
+    v.px = v.cx = v.hx = wx(r.x); v.pz = v.cz = v.hz = wz(r.y);
+    v.ox = v.oz = 0; v.dir = r.dir;
+    v.yaw = yawOf(r.dir); v.bank = 0;
+    wakes[i]?.reset();
+  }
+  if (!attract) { camYaw.x = lookYaw.x = yawOf(arena.riders[0].dir); camYaw.v = lookYaw.v = 0; }
+  hideBanner();
+  if (!attract) setBanner(`ROUND ${roundNo}`, scoreline(), RIDER[0], 0);
+}
+function scoreline() {
+  const line = NAMES.map((n, i) => `${n} ${scores[i]}`).join('   ');
+  return scores.some(s => s === RULES.winScore - 1) && matchWinner < 0 ? `MATCH POINT\n${line}` : line;
+}
+
+// Interpolation: beginTick keeps where each rider was, endTick reads where the rules put it now, and
+// draw() blends the two by alpha. A turn moves the rules' rider sideways in one step (it takes at the
+// centre just passed); the jump goes into an offset that draw() eases out over a few frames.
+function beginTick() {
+  for (const v of ridersView) { v.px = v.cx; v.pz = v.cz; }
+}
+function endTick(dt) {
+  for (let i = 0; i < 4; i++) {
+    const r = arena.riders[i], v = ridersView[i], f = Math.min(r.f, 1);
+    const nx = wx(r.x + DX[r.dir] * f), nz = wz(r.y + DY[r.dir] * f);
+    if (v.dir !== r.dir) {
+      const travel = Math.min(1, r.speed * dt), npx = nx - DX[r.dir] * travel, npz = nz - DY[r.dir] * travel;
+      if (Math.abs(v.px - npx) + Math.abs(v.pz - npz) < 3) { v.ox += v.px - npx; v.oz += v.pz - npz; }
+      v.px = npx; v.pz = npz;
+      v.dir = r.dir;
+    }
+    v.cx = nx; v.cz = nz;
+  }
+}
+const COUNTDOWN = 2.5;                    // 0.4 s to settle, then 3, 2, 1 at 0.7 s each
+
+function update(dt) {
+  if (wasPressed('camera')) toggleCamera();
+  const me = arena.riders[0];
+  const steering = (phase === 'countdown' || phase === 'race') && me.alive;
+  if (steering) {
+    if (camMode === 'top') {
+      if (wasPressed('up')) steer(me, 0);
+      if (wasPressed('right')) steer(me, 1);
+      if (wasPressed('down')) steer(me, 2);
+      if (wasPressed('left')) steer(me, 3);
+    } else {
+      if (wasPressed('left')) steer(me, REL_LEFT);
+      if (wasPressed('right')) steer(me, REL_RIGHT);
+    }
+  }
+  me.wantBoost = phase === 'race' && me.alive && isHeld('action');
+  nearCooldown = Math.max(0, nearCooldown - dt);
+  slowmo = Math.max(0, slowmo - dt);
+
+  if (phase === 'countdown') {
+    beginTick();
+    phaseT -= dt;
+    const n = phaseT > 2.1 ? 4 : Math.ceil(phaseT / 0.7);
+    if (n !== countShown && n < 4) {
+      countShown = n;
+      if (n > 0) { setBanner(String(n), '', RIDER[0], 0); sfxBeep(false); }
+    }
+    if (phaseT <= 0) {
+      phase = 'race';
+      setBanner('GO', '', RIDER[0], 0.7);
+      sfxBeep(true);
+    }
+  } else if (phase === 'race') {
+    beginTick();
+    if (!me.alive && !skipping && wasPressed('action')) { skipping = true; $('banner-small').textContent = 'Fast-forwarding'; }
+    const scale = slowmo > 0 ? 0.35 : me.alive ? 1 : 2.5;
+    const subs = skipping ? 8 : 1;
+    let ran = 0;
+    for (let i = 0; i < subs && phase === 'race'; i++, ran++) {
+      arenaStep(arena, dt * scale);
+      handleEvents(false);
+      checkRoundEnd();
+    }
+    endTick(dt * scale * Math.max(1, ran));
+  } else if (phase === 'roundover') {
+    beginTick();
+    arenaFade(arena, dt);
+    handleEvents(false);
+    if (wasPressed('action') && phaseT > 0.25) phaseT = 0.25;     // Space: straight on to the next round
+    phaseT -= dt;
+    if (phaseT <= 0) {
+      if (matchWinner >= 0) finishMatch();
+      else newRound();
+    }
+  }
+}
+
+// Before the start only the latest press counts: it becomes the opening move, not a stack of turns.
+function steer(me, code) {
+  if (phase === 'countdown') me.qn = 0;
+  queueTurn(me, code, arena.time);
+}
+
+function checkRoundEnd() {
+  const alive = aliveCount(arena);
+  if (alive > 1 && arena.time < RULES.timeLimit) return;
+  let winner = -1;
+  if (alive === 1) for (const r of arena.riders) if (r.alive) winner = r.id;
+  roundWinner = winner;
+  if (winner >= 0) scores[winner]++;
+  const me = arena.riders[0];
+  match.rounds++;
+  if (winner === 0) match.won++;
+  match.cuts += me.cuts; match.grind += me.grindTime; match.boost += me.boostTime; match.cells += me.cellsRidden;
+  match.longest = Math.max(match.longest, me.time);
+  if (winner >= 0 && scores[winner] >= RULES.winScore) matchWinner = winner;
+  phase = 'roundover';
+  phaseT = matchWinner >= 0 ? 2.4 : 1.7;
+  skipping = false;
+  slowmo = 0;
+  for (const r of arena.riders) { r.wantBoost = false; r.boosting = false; }
+  const timeUp = alive > 1;
+  if (winner === 0) setBanner(matchWinner === 0 ? 'MATCH WON' : 'ROUND WON', scoreline(), RIDER[0], 0);
+  else if (winner > 0) setBanner(matchWinner > 0 ? `${NAMES[winner]} TAKES THE MATCH` : `${NAMES[winner]} TAKES IT`, scoreline(), RIDER[winner], 0);
+  else setBanner(timeUp ? 'TIME — DRAW' : 'DRAW', alive === 0 ? 'Nobody left standing' : scoreline(), FG, 0);
+  sfxRound(winner === 0);
+}
+
+function finishMatch() {
+  const won = matchWinner === 0;
+  streak = won ? streak + 1 : 0;
+  if (!FIXED_SEED) saved.set('streak', streak);
+  score = streak;
+  hideBanner();
+  const m = match, others = [1, 2, 3].map(i => `${NAMES[i]} ${scores[i]}`).join(' · ');
+  const detail = [
+    `YOU ${scores[0]}  —  ${others}`,
+    `Rounds won ${m.won} of ${m.rounds} · Rivals cut off ${m.cuts}`,
+    `Close calls ${m.near} · Grinding ${m.grind.toFixed(1)} s · Boost ${m.boost.toFixed(1)} s`,
+    `Longest ride ${m.longest.toFixed(1)} s · Distance ${(m.cells / 100).toFixed(2)} km`,
+    won ? `Win streak ${streak}` : 'Win streak reset',
+  ].join('\n');
+  endRound(won, { title: won ? 'MATCH WON' : `${NAMES[matchWinner]} WINS`, detail });
+}
+
+// What the rules reported this step, turned into sound and light.
+function handleEvents(quiet) {
+  const events = arena.events;
+  try { handleEventList(events, quiet); } finally { events.length = 0; }   // never handle an event twice
+}
+function handleEventList(events, quiet) {
+  for (let e = 0; e < events.length; e++) {
+    const ev = events[e];
+    if (window.lightwake && !quiet) window.lightwake.log.push({ t: +arena.time.toFixed(3), ...ev });
+    if (ev.type === 'crash') crashFx(ev, quiet);
+    else if (ev.type === 'gone') { if (!quiet) sfxGone(); }
+    else if (ev.type === 'boost') {
+      if (ev.id === 0 && !quiet) { sfxBoost(); fovKick = 1; }
+      boostFx(ev.id);
+    } else if (ev.type === 'turn') { if (ev.id === 0 && !quiet) sfxTurn(); }
+    else if (ev.type === 'brace') { if (ev.id === 0 && !quiet) braceFx(ev); }
+    else if (ev.type === 'warn') {
+      const o = arena.riders[ev.id], me = arena.riders[0];
+      if (!quiet && me.alive && Math.abs(o.x - me.x) + Math.abs(o.y - me.y) < 24) sfxWarn();
+    }
+    else if (ev.type === 'near' && ev.id === 0 && !quiet && nearCooldown <= 0 && arena.riders[0].alive) {
+      nearCooldown = 1.6;
+      slowmo = Math.max(slowmo, 0.3);
+      const me = arena.riders[0];
+      me.boost = Math.min(1, me.boost + 0.12);
+      match.near++;
+      flash = 1; chroma = Math.max(chroma, 0.35);
+      sfxNear();
+      setToast('CLOSE CALL  +BOOST');
+    }
+  }
+}
+
+function crashFx(ev, quiet) {
+  const r = arena.riders[ev.id], x = wx(r.x + DX[r.dir]), z = wz(r.y + DY[r.dir]);
+  const c = RIDER[ev.id], hot = DARK ? HOT[ev.id] : INK[ev.id];
+  for (let i = 0; i < 44; i++) {
+    const a = Math.random() * TAU, s = 3 + Math.random() * 9;
+    shard(x, 0.5, z, Math.cos(a) * s + DX[r.dir] * -2, 3 + Math.random() * 8, Math.sin(a) * s + DY[r.dir] * -2, i % 3 ? c : hot, 1.4 + Math.random() * 1.4);
+  }
+  for (let i = 0; i < 110; i++) {
+    const a = Math.random() * TAU, up = Math.random() * 10, s = 5 + Math.random() * 16;
+    spark(x, 0.6, z, Math.cos(a) * s, up, Math.sin(a) * s, i % 2 ? c : hot, 0.5 + Math.random() * 0.7, 0.07 + Math.random() * 0.06);
+  }
+  crashLight.color.copy(c);
+  crashLight.position.set(x, 2, z);
+  crashLight.intensity = 80;
+  if (quiet || attract) return;
+  const me = arena.riders[0], v = ridersView[0];
+  const dist = ev.id === 0 ? 0 : Math.hypot(v.cx - x, v.cz - z);
+  const near = Math.max(0, 1 - dist / 40);
+  shake = Math.max(shake, 0.25 + 0.6 * near);
+  chroma = Math.max(chroma, 0.4 + 0.6 * near);
+  sfxCrash(near);
+  if (ev.id === 0) {
+    match.crashes++;
+    const who = ev.killer >= 0 && ev.killer !== 0 ? NAMES[ev.killer] : '';
+    const line = ev.cause === 'wall' ? 'YOU HIT THE EDGE' : ev.cause === 'self' ? 'YOU HIT YOUR OWN WAKE' : ev.cause === 'headon' ? `HEAD-ON WITH ${who}` : `${who} CUT YOU OFF`;
+    if (aliveCount(arena) > 1) setBanner(line, 'Space to fast-forward', RIDER[ev.killer > 0 ? ev.killer : 0], 0);
+  } else if (ev.killer === 0) setToast(`${NAMES[ev.id]} HIT YOUR WAKE`);
+}
+
+// Nose to a wall: the rider braces for a moment. Sparks, a scrape, a red edge, a beat of slow motion
+// on the gentler levels, and the prompt to turn.
+function braceFx(ev) {
+  const r = arena.riders[0], v = ridersView[0], c = DANGER;
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * TAU, s = 2 + Math.random() * 6;
+    spark(v.cx + DX[r.dir] * 0.1, 0.4, v.cz + DY[r.dir] * 0.1, Math.cos(a) * s - DX[r.dir] * 3, 1 + Math.random() * 5, Math.sin(a) * s - DY[r.dir] * 3, i % 2 ? c : SPARK[0], 0.3 + Math.random() * 0.3, 0.06, 10);
+  }
+  if (LEVELS[levelIx].slow) slowmo = Math.max(slowmo, 0.3);
+  flash = Math.max(flash, 0.6);
+  shake = Math.max(shake, 0.12);
+  sfxScrape();
+  setToast('TURN!');
+}
+
+function boostFx(id) {
+  const r = arena.riders[id], v = ridersView[id], c = DARK ? HOT[id] : RIDER[id];
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * TAU, s = 3 + Math.random() * 4;
+    spark(v.cx - DX[r.dir] * 0.7, 0.35, v.cz - DY[r.dir] * 0.7, Math.cos(a) * s - DX[r.dir] * 6, Math.random() * 2, Math.sin(a) * s - DY[r.dir] * 6, c, 0.35 + Math.random() * 0.3, 0.06, 2);
+  }
+}
+
+// The title screen plays a round of its own behind the menu, four rivals at it, on its own randomness.
+function runAttract(dt) {
+  attractAcc = Math.min(attractAcc + dt, STEP * 12);
+  while (attractAcc >= STEP) {
+    attractAcc -= STEP;
+    beginTick();
+    if (attractWait > 0) {
+      arenaFade(arena, STEP);
+      handleEvents(true);
+      attractWait -= STEP;
+      if (attractWait <= 0) newRound();
+      continue;
+    }
+    arenaStep(arena, STEP);
+    endTick(STEP);
+    handleEvents(true);
+    if (aliveCount(arena) <= 1 || arena.time > RULES.timeLimit) attractWait = 2.5;
+  }
+}
+
+// On the title and end screens, C still switches the camera for the next match.
+// ← → there pick the difficulty (saved).
+function screenInput(code) {
+  if (code === 'KeyC') { toggleCamera(); return true; }
+  const step = ACTIONS.left.includes(code) ? -1 : ACTIONS.right.includes(code) ? 1 : 0;
+  if (!step) return false;
+  levelIx = Math.min(LEVELS.length - 1, Math.max(0, levelIx + step));
+  saved.set(LEVEL_KEY, LEVELS[levelIx].id);
+  showLevel();
+  return true;
+}
+function showLevel() {
+  for (const el of document.querySelectorAll('.level-name')) el.textContent = LEVELS[levelIx].name;
+  for (const el of document.querySelectorAll('.level-prev')) el.classList.toggle('off', levelIx === 0);
+  for (const el of document.querySelectorAll('.level-next')) el.classList.toggle('off', levelIx === LEVELS.length - 1);
+}
+
+function toggleCamera() {
+  camMode = camMode === 'chase' ? 'top' : 'chase';
+  saved.set(CAM_KEY, camMode);
+  arena.riders[0].qn = 0;                // a turn queued for the other view would mean something else now
+  showCameraMode();
+  setToast(camMode === 'top' ? 'OVERVIEW · arrows steer by compass' : 'CHASE · ← → turn left and right');
+}
+function showCameraMode() {
+  $('cam-mode').textContent = camMode === 'top' ? 'OVERVIEW' : 'CHASE';
+}
+
+// ---- Draw -----------------------------------------------------------------------------------
+// HUD writes touch the DOM only when a value changes, and build no strings unless it did.
+const hudText = new Map();
+function setText(el, text) { if (hudText.get(el) !== text) { hudText.set(el, text); el.textContent = text; } }
+function setClass(el, name, on) { if (el.classList.contains(name) !== on) el.classList.toggle(name, on); }
+let HUD = null;
+function hudElements() {
+  return {
+    game: $('game-hud'), extra: $('hud-extra'), round: $('round'), boost: $('boost'), fill: $('boost-fill'), tag: $('boost-tag'), overdrive: $('overdrive'),
+    rows: [0, 1, 2, 3].map(i => $(`rider-${i}`)), pips: [0, 1, 2, 3].map(i => [...$(`rider-${i}`).querySelectorAll('b')]),
+    labels: [0, 1, 2, 3].map(i => $(`label-${i}`)), lastRound: -1, lastPct: -1, lastClock: -1, scores: [-1, -1, -1, -1],
+  };
+}
+
+function setBanner(big, small, c, seconds) {
+  $('banner-big').textContent = big;
+  $('banner-small').textContent = small;
+  $('banner').style.setProperty('--c', '#' + c.getHexString());
+  $('banner').classList.add('show');
+  bannerT = seconds;                      // 0: stays until replaced
+}
+function hideBanner() { $('banner').classList.remove('show'); bannerT = 0; }
+function setToast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  toastT = 1.4;
+}
+
+function draw(dt, alpha) {
+  tuneQuality();
+  const paused = state === 'paused', live = paused ? 0 : Math.min(dt, 0.05);   // visuals never leap after a stall
+  if (attract && (state === 'title' || state === 'help')) runAttract(dt);
+  time += live;
+  updateAudio();
+  readBeat();
+  // Blend between the last two rules steps, so motion is smooth at any refresh rate.
+  if (state === 'playing') lastAlpha = alpha;
+  const a = attract ? attractAcc / STEP : state === 'playing' ? alpha : state === 'paused' ? lastAlpha : 1;
+  const me = arena.riders[0];
+  const ease = Math.exp(-live / 0.05);
+
+  // Riders and their wakes.
+  for (let i = 0; i < 4; i++) {
+    const r = arena.riders[i], v = ridersView[i], s = skiffs[i], w = wakes[i];
+    const hx = v.px + (v.cx - v.px) * a, hz = v.pz + (v.cz - v.pz) * a;
+    v.ox *= ease; v.oz *= ease;
+    v.hx = hx + v.ox; v.hz = hz + v.oz;                 // where the model is drawn: eased across turns
+    const target = yawOf(r.dir), diff = angleTo(v.yaw, target);
+    v.yaw += diff * (1 - Math.exp(-26 * live));
+    v.bank += (THREE.MathUtils.clamp(-diff * 1.1, -0.6, 0.6) - v.bank) * (1 - Math.exp(-14 * live));
+    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+    s.group.visible = r.alive;
+    if (r.alive) {
+      const scale = (i === 0 ? 1.12 : 1) * (1 + 0.8 * camBlend);
+      s.group.position.set(v.hx - fx * 0.55 * scale, 0.1 + Math.sin(time * 5 + i * 1.7) * 0.035, v.hz - fz * 0.55 * scale);
+      s.group.rotation.set(0, v.yaw, 0);
+      s.body.rotation.z = v.bank;
+      s.group.scale.setScalar(scale);
+      const boost = r.boosting ? 1 : 0;
+      // A rival about to cut across your lane glows and wears a pulsing halo first.
+      const warnT = i > 0 && r.warnAt >= 0 && !attract ? arena.time - r.warnAt : -1;
+      const warning = warnT >= 0 && warnT < RULES.telegraph * 1.4 + 0.6;
+      const pulse = warning ? 0.5 + 0.5 * Math.abs(Math.sin(time * 16)) : 0;
+      s.flare.scale.setScalar(0.8 + boost * 0.9 + Math.sin(time * 40 + i) * 0.12 + beat * 0.2 + pulse * 1.4);
+      s.halo.visible = warning;
+      if (warning) { s.halo.material.opacity = (DARK ? 0.55 : 0.75) * pulse; s.halo.scale.setScalar(1 + 0.25 * pulse); }
+    }
+    w.sync(r, hx, hz);
+    w.setFade(r.alive ? 1 : r.gone ? 0 : Math.max(0, r.fade / RULES.fadeTime));
+
+    // Sparks off a wall being ground, and the exhaust of a boost.
+    if (live > 0 && r.alive && (phase === 'race')) {
+      if (r.grind > 0) {
+        v.sparkAcc += live * (40 + 160 * r.grind);
+        const side = (r.dir + 1) % 4, sx = DX[side] * r.grindSide, sz = DY[side] * r.grindSide;
+        const sc = SPARK[i];
+        while (v.sparkAcc >= 1) {
+          v.sparkAcc -= 1;
+          spark(hx + sx * 0.45 - fx * 0.3, 0.25, hz + sz * 0.45 - fz * 0.3, -fx * (3 + Math.random() * 5) + sx * (2 + Math.random() * 3), 1 + Math.random() * 4, -fz * (3 + Math.random() * 5) + sz * (2 + Math.random() * 3), sc, 0.25 + Math.random() * 0.3, 0.05, 14);
+        }
+        if (i === 0 && (au.grindT -= live) <= 0) { au.grindT = 0.06; sfxGrind(r.grind); }
+      }
+      if (r.boosting) {
+        v.exhaustAcc += live * 90;
+        while (v.exhaustAcc >= 1) {
+          v.exhaustAcc -= 1;
+          spark(hx - fx * 1.2, 0.35 + Math.random() * 0.2, hz - fz * 1.2, -fx * (6 + Math.random() * 4) + (Math.random() - 0.5) * 2, Math.random(), -fz * (6 + Math.random() * 4) + (Math.random() - 0.5) * 2, DARK ? HOT[i] : RIDER[i], 0.3, 0.06, 0);
+        }
+      }
+    }
+  }
+  // Speed lines rushing past the camera while the player boosts: a steady rate, whatever the fps.
+  boostAmt += ((me.boosting && me.alive ? 1 : 0) - boostAmt) * (1 - Math.exp(-7 * live));
+  if (live > 0 && boostAmt > 0.2 && camBlend < 0.5) {
+    const v = ridersView[0], fx = Math.sin(camYaw.x), fz = Math.cos(camYaw.x);
+    lineAcc += live * 260 * boostAmt;
+    while (lineAcc >= 1) {
+      lineAcc -= 1;
+      const side = (Math.random() - 0.5) * 12, up = 0.4 + Math.random() * 5;
+      spark(v.hx + fx * 22 + fz * side, up, v.hz + fz * 22 - fx * side, -fx * 75, 0, -fz * 75, DARK ? HOT[0] : INK[0], 0.4, 0.022, 0);
+    }
+  }
+  if (live > 0) stepParticles(live);
+  crashLight.intensity *= Math.exp(-6 * live);
+
+  drawGuide();
+  updateCamera(live);
+  marker.position.set(ridersView[0].hx, 0.05, ridersView[0].hz);
+  marker.material.opacity = me.alive && !attract && (state === 'playing' || state === 'paused') ? camBlend * (0.6 + 0.4 * Math.sin(time * 6)) : 0;
+  marker.scale.setScalar(1 + camBlend * 1.2);
+
+  // Effects that ease off by themselves.
+  chroma *= Math.exp(-5 * live);
+  flash *= Math.exp(-6 * live);
+  fovKick *= Math.exp(-3 * live);
+  finish.uniforms.uAmount.value = chroma * 0.03;
+  finish.uniforms.uFlash.value = flash * (DARK ? 0.45 : 0.25);
+  const dangerShown = danger * (1 - camBlend) * (DARK ? 0.32 : 0.2);
+  finish.uniforms.uDanger.value = dangerShown;
+  finish.enabled = chroma > 0.003 || flash > 0.003 || dangerShown > 0.004;
+  if (bloom) bloom.strength = 0.7 + beat * 0.15 + chroma * 0.3;
+  U.uTime.value = time;
+  U.uPulse.value = beat;
+  floorMat.uniforms.uBeat.value = beat;
+  floorMat.uniforms.uWave.value = beatBar;
+  const camDist = camera.position.length();
+  U.uFogNear.value = camDist + 40;
+  U.uFogFar.value = camDist + 420;
+  scene.fog.near = U.uFogNear.value; scene.fog.far = U.uFogFar.value;
+
+  if (bannerT > 0 && live > 0) { bannerT -= live; if (bannerT <= 0) hideBanner(); }
+  if (toastT > 0 && live > 0) { toastT -= live; if (toastT <= 0) $('toast').classList.remove('show'); }
+  drawHud();
+  drawLabels();
+  drawSideWarnings();
+  drawMinimap();
+}
+
+// The path guide (see build). Cells ahead are read straight from the rules' grid: no allocation.
+function guideAt(n, x, z, dir, c, k) {
+  _m.compose(_p.set(x, 0, z), _q.setFromAxisAngle(UP, yawOf(dir)), _s.set(k, k, k));
+  _m.toArray(guide.instanceMatrix.array, n * 16);
+  guide.setColorAt(n, c);
+}
+function guideColor(t, fade) {
+  // t: 0 calm … 1 a wall right there. Dark theme adds light, so dimmer is fainter; light theme fades to paper.
+  _c.copy(DARK ? HOT[0] : INK[0]).lerp(DANGER, t);
+  if (DARK) _c.multiplyScalar(fade); else _c.lerp(BG, 1 - fade);
+  return _c;
+}
+function drawGuide() {
+  const me = arena.riders[0];
+  const on = !attract && me.alive && (state === 'playing' || state === 'paused') && (phase === 'race' || phase === 'countdown');
+  if (!on) { guide.visible = guideStop.visible = false; guide.count = 0; danger = 0; return; }
+  const d = me.dir, f = Math.min(me.f, 1);
+  let block = 0;
+  for (let k = 1; k <= GUIDE_LEN; k++) if (!isFree(arena, me.x + DX[d] * k, me.y + DY[d] * k)) { block = k; break; }
+  const gap = block ? block - f : 99;                   // cells from the nose to the wall ahead
+  const t = block ? THREE.MathUtils.clamp(1 - (gap - 1.5) / 5, 0, 1) : 0;   // reddens from ~6 cells out
+  const pulse = 0.75 + 0.25 * Math.sin(time * 18);
+  let n = 0;
+  const last = block ? block - 1 : GUIDE_LEN;
+  for (let k = 1; k <= last; k++) {
+    if (k - f < 0.55) continue;                          // under the rider already
+    const fade = (DARK ? 0.6 + 0.4 * t : 0.85) * (1 - (k - 1) / (GUIDE_LEN + 1)) * (t > 0 ? 0.6 + 0.4 * pulse : 1);
+    guideAt(n++, wx(me.x + DX[d] * k), wz(me.y + DY[d] * k), d, guideColor(t, fade), 1.1);
+  }
+  // A waiting turn: the path it opens, from the centre where it will take.
+  const qd = queuedDir(me);
+  if (qd >= 0) {
+    const ox = me.f < RULES.turnGrace && !me.turnedHere ? me.x : me.x + DX[d], oy = me.f < RULES.turnGrace && !me.turnedHere ? me.y : me.y + DY[d];
+    for (let k = 1; k <= 5; k++) {
+      const x = ox + DX[qd] * k, y = oy + DY[qd] * k, free = isFree(arena, x, y);
+      guideAt(n++, wx(x), wz(y), qd, guideColor(free ? 0 : 1, 0.75 * (1 - k / 7)), free ? 1 : 1.3);
+      if (!free) break;
+    }
+  }
+  guide.count = n;
+  guide.visible = n > 0;
+  if (n > 0) { guide.instanceMatrix.needsUpdate = true; guide.instanceColor.needsUpdate = true; }
+  // The wall itself: a red bar where the nose would meet it.
+  guideStop.visible = block > 0 && gap < 6;
+  if (guideStop.visible) {
+    guideStop.position.set(wx(me.x + DX[d] * (block - 0.5)), 0.07, wz(me.y + DY[d] * (block - 0.5)));
+    guideStop.rotation.y = yawOf(d);
+    guideStop.material.opacity = (0.35 + 0.65 * t) * pulse;
+  }
+  danger = me.bracing ? 1 : t * t;
+}
+
+// Edge-of-screen arrows (chase camera) for a rival closing on your lane from the side; strongest when
+// it would reach your lane about when you reach that spot, or when it is showing a cut.
+let warnEls = null;
+const warnShown = [-1, -1], warnColor = ['', ''];
+function drawSideWarnings() {
+  warnEls ??= [$('warn-l'), $('warn-r')];
+  const me = arena.riders[0];
+  let wl = 0, wr = 0, cl = 0, cr = 0;
+  if (!attract && me.alive && state === 'playing' && phase === 'race' && camMode === 'chase' && camBlend < 0.5) {
+    const d = me.dir, sd = (d + 1) % 4;
+    for (let i = 1; i < 4; i++) {
+      const o = arena.riders[i];
+      if (!o.alive) continue;
+      const dx = o.x - me.x, dy = o.y - me.y, fwd = dx * DX[d] + dy * DY[d], lat = dx * DX[sd] + dy * DY[sd];
+      if (lat === 0 || fwd < -1 || fwd > 14 || Math.abs(lat) > 14) continue;
+      const toward = -(DX[o.dir] * DX[sd] + DY[o.dir] * DY[sd]) * Math.sign(lat);
+      const showing = o.warnAt >= 0 && arena.time - o.warnAt < RULES.telegraph * 1.4 + 0.6;
+      if (toward <= 0 && !showing) continue;
+      const tO = Math.max(0, Math.abs(lat) - o.f) / o.speed, tMe = Math.max(0, fwd - me.f) / me.speed;
+      const clash = 1 - Math.min(1, Math.abs(tO - tMe) / 0.7);
+      let w = Math.max(clash, 0.45 * (1 - Math.abs(lat) / 15)) * (fwd >= 0 ? 1 : 0.5);
+      if (showing) w = Math.max(w, 0.8);
+      if (lat < 0 && w > wl) { wl = w; cl = i; }
+      if (lat > 0 && w > wr) { wr = w; cr = i; }
+    }
+  }
+  const vals = [wl, wr], who = [cl, cr];
+  for (let k = 0; k < 2; k++) {
+    const q = Math.round(vals[k] * 10) / 10;
+    if (q !== warnShown[k]) { warnShown[k] = q; warnEls[k].style.opacity = q < 0.15 ? '0' : String(0.35 + 0.65 * q); }
+    const c = HEX[who[k]];
+    if (q >= 0.15 && c !== warnColor[k]) { warnColor[k] = c; warnEls[k].style.setProperty('--c', c); }
+    setClass(warnEls[k], 'hot', q >= 0.7);
+  }
+}
+
+// The beat as the music scheduled it: a kick envelope and the radius of the bar's ring wave.
+function readBeat() {
+  let now, lastKick = -1, lastBar = -1;
+  if (au.ready) {
+    now = au.ctx.currentTime;
+    for (let i = 0; i < au.kicks.length; i++) { const k = au.kicks[i]; if (k <= now && k > lastKick) lastKick = k; }
+    for (let i = 0; i < au.bars.length; i++) { const b = au.bars[i]; if (b <= now && b > lastBar) lastBar = b; }
+  } else {
+    now = performance.now() / 1000;
+    const beatLen = SIXTEENTH * 4;
+    lastKick = now - (now % beatLen);
+    lastBar = now - (now % (beatLen * 4));
+  }
+  beat = lastKick < 0 ? 0 : Math.exp(-(now - lastKick) * 7);
+  beatBar = lastBar < 0 ? -100 : (now - lastBar) * 70;
+}
+
+function updateCamera(live) {
+  const me = arena.riders[0], v = ridersView[0];
+  const overview = attract || camMode === 'top' || !me.alive || state === 'title' || (phase === 'countdown' && phaseT > 1.6);
+  camBlend += ((overview ? 1 : 0) - camBlend) * (1 - Math.exp(-(phase === 'countdown' ? 3 : 3.6) * live));
+  // Chase: behind and above. The view swings to a new heading fast and leans toward a waiting turn as
+  // soon as it is pressed, so the road you are turning onto is on screen before you are on it. The
+  // aim leads the body of the camera, and the roll comes from how fast it is swinging.
+  let ahead = yawOf(me.dir);
+  const qd = me.alive ? queuedDir(me) : -1;
+  if (qd >= 0) ahead += angleTo(ahead, yawOf(qd)) * 0.45;
+  spring(camYaw, camYaw.x + angleTo(camYaw.x, ahead), 12, live);
+  spring(lookYaw, lookYaw.x + angleTo(lookYaw.x, ahead), 24, live);
+  camRoll += (THREE.MathUtils.clamp(camYaw.v * 0.03, -0.18, 0.18) - camRoll) * (1 - Math.exp(-10 * live));
+  const fx = Math.sin(camYaw.x), fz = Math.cos(camYaw.x), back = 8 + fovKick * 1.2 + boostAmt * 1.2;
+  _chasePos.set(v.hx - fx * back, 4.6, v.hz - fz * back);
+  _chaseLook.set(v.hx + Math.sin(lookYaw.x) * 11, 0.3, v.hz + Math.cos(lookYaw.x) * 11);
+  // Overview: the whole arena, turning slowly on the title and end screens.
+  const spinning = attract || state === 'over' || state === 'won';
+  if (spinning) camSpin += live * 0.06;
+  else camSpin += angleTo(camSpin, 0) * (1 - Math.exp(-2 * live));
+  const c = Math.cos(camSpin), s = Math.sin(camSpin);
+  _v.set(ovPos.x * c + ovPos.z * s, ovPos.y, -ovPos.x * s + ovPos.z * c);
+  _w.set(ovLook.x * c + ovLook.z * s, 0, -ovLook.x * s + ovLook.z * c);
+  camPos.lerpVectors(_chasePos, _v, camBlend);
+  camLook.lerpVectors(_chaseLook, _w, camBlend);
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  camera.rotateZ(camRoll * (1 - camBlend));
+  const fov = 74 + boostAmt * 10 + fovKick * 4 + beat * 0.5;
+  camera.fov = fov + (50 - fov) * camBlend;
+  camera.updateProjectionMatrix();
+}
+
+function drawHud() {
+  const playing = state !== 'title' && !attract;
+  setClass(HUD.game, 'show', playing);
+  setClass(HUD.extra, 'show', playing);
+  if (!playing) return;
+  const me = arena.riders[0], racing = phase === 'race';
+  if (HUD.lastRound !== roundNo) { HUD.lastRound = roundNo; HUD.round.textContent = `ROUND ${roundNo} · FIRST TO ${RULES.winScore} · ${LEVELS[levelIx].name}`; }
+  for (let i = 0; i < 4; i++) {
+    if (HUD.scores[i] !== scores[i]) {
+      HUD.scores[i] = scores[i];
+      for (let k = 0; k < HUD.pips[i].length; k++) setClass(HUD.pips[i][k], 'on', k < scores[i]);
+    }
+    setClass(HUD.rows[i], 'out', !arena.riders[i].alive);
+  }
+  const pct = Math.round(me.boost * 100);
+  if (HUD.lastPct !== pct) { HUD.lastPct = pct; HUD.fill.style.width = pct + '%'; }
+  const grinding = me.alive && me.grind > 0 && racing;
+  setClass(HUD.boost, 'grinding', grinding);
+  setClass(HUD.boost, 'boosting', me.boosting);
+  setClass(HUD.boost, 'low', me.boost < RULES.boostMin);
+  setText(HUD.tag, me.boosting ? 'BOOST' : grinding ? 'GRIND' : me.boost < RULES.boostMin ? 'EMPTY' : 'BOOST');
+  setClass(HUD.overdrive, 'show', racing && arena.overdrive > 1.001);
+  const clock = racing && arena.time >= RULES.timeLimit - 15 ? Math.max(0, Math.ceil(RULES.timeLimit - arena.time)) : -1;
+  if (HUD.lastClock !== clock) { HUD.lastClock = clock; HUD.overdrive.textContent = clock >= 0 ? `OVERDRIVE · ${clock}` : 'OVERDRIVE'; }
+}
+
+function drawLabels() {
+  const showLabels = phase === 'countdown' && state !== 'title' && !attract;
+  for (let i = 0; i < 4; i++) {
+    const el = HUD.labels[i], r = arena.riders[i];
+    if (!showLabels || !r.alive) { setClass(el, 'show', false); continue; }
+    _v.set(ridersView[i].hx, 2.2 * (1 + camBlend), ridersView[i].hz).project(camera);
+    const on = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+    setClass(el, 'show', on);
+    if (on) el.style.transform = `translate(${((_v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-_v.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+
+// The minimap: one pixel per cell, written straight into an ImageData each frame.
+let mapCtx, mapImage, mapPixels, mapColors, mapFree, mapHeads;
+function setupMinimap() {
+  const canvas = $('minimap');
+  canvas.width = N; canvas.height = N;
+  mapCtx = canvas.getContext('2d');
+  mapImage = mapCtx.createImageData(N, N);
+  mapPixels = new Uint32Array(mapImage.data.buffer);
+  const pack = c => { const h = c.getHex(); return (255 << 24 | (h & 255) << 16 | (h >> 8 & 255) << 8 | h >> 16) >>> 0; };
+  mapColors = RIDER.map(c => pack(DARK ? c : c.clone().lerp(FG, 0.15)));
+  mapFree = pack(DARK ? BG.clone().lerp(ACCENT, 0.06) : BG.clone().lerp(FG, 0.05));
+  mapHeads = RIDER.map((c, i) => '#' + (DARK ? HOT[i] : INK[i]).getHexString());
+}
+function drawMinimap() {
+  if (!HUD.extra.classList.contains('show') || arena.ver === mapVer) return;   // redrawn only when a wall changed
+  mapVer = arena.ver;
+  const cells = arena.cells;
+  for (let i = 0; i < cells.length; i++) mapPixels[i] = cells[i] ? mapColors[cells[i] - 1] : mapFree;
+  mapCtx.putImageData(mapImage, 0, 0);
+  for (let i = 3; i >= 0; i--) {
+    const r = arena.riders[i];
+    if (!r.alive) continue;
+    mapCtx.fillStyle = mapHeads[i];
+    const big = i === 0 ? 2 : 1;
+    mapCtx.fillRect(r.x - big, r.y - big, big * 2 + 1, big * 2 + 1);
+  }
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  composer.render();
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

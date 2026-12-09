@@ -1,0 +1,3 @@
+tests/shots/
+.playwright-cli/
+__pycache__/
