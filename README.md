@@ -12,7 +12,7 @@ spark and note is generated in code. It takes its colours from your Omarchy them
 ## Install
 
 ```bash
-omarchy games vibes install https://github.com/<owner>/omarchy-lightwake-game
+omarchy games vibes install https://github.com/itscallssh/omarchy-lightwake-game
 ```
 
 or from the Omarchy menu: **Install › Gaming › Game Vibes**, then paste the repository address.
